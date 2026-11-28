@@ -568,6 +568,31 @@ function showProductionTraits(show) {
 }
 productionTraits.addEventListener('click', () => showProductionTraits(productionTraits.getAttribute('aria-pressed') !== 'true'));
 
+function produceUnit(type, site) {
+  const unit = inputBlocked() ? null : game.produce(type.id, site);
+  if (!unit) {
+    combatAudio.cue('error');
+    render();
+    return;
+  }
+  combatAudio.cue('produce');
+  // From the picker, move on to the next site that can still produce this turn.
+  if (!productionOrigin?.cell) {
+    const owned = game.productionSites.filter(other => other.owner === 'friendly');
+    const start = owned.indexOf(site);
+    const next = [...owned.slice(start + 1), ...owned.slice(0, start)].find(other => game.productionStatus(other) === 'ready');
+    if (next) {
+      selectedFactory = next;
+      productionNotice = `${siteLabel(site)}で${unit.name}を生産しました（−${currency.format(site.production.cost)}）。続けて${siteLabel(next)}で生産できます。`;
+    }
+  }
+  saveProgress();
+  render();
+  flashMapTile(unit, 'deploy');
+  if (productionDialog.open) deploymentSpeech = unit;
+  else sayOnMap('deploy', {unit});
+}
+
 function buildFactories() {
   selectedFactory = undefined;
   factoryEntries.length = 0;
@@ -578,6 +603,7 @@ function buildFactories() {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.produce = type.id;
+    button.setAttribute('aria-haspopup', 'dialog');
     const detail = document.createElement('small');
     const price = document.createElement('span');
     price.className = 'production-price';
@@ -589,29 +615,16 @@ function buildFactories() {
     button.append(type.name, detail, trait);
     button.addEventListener('click', event => {
       if (inputBlocked() || repeatedTap(event, productionOrigin?.event)) return;
-      const site = selectedFactory;
-      const unit = game.produce(type.id, site);
-      if (!unit) {
+      if (button.getAttribute('aria-disabled') === 'true') {
         combatAudio.cue('error');
         return;
       }
-      clearMapDetails();
-      combatAudio.cue('produce');
-      // From the picker, move on to the next site that can still produce this turn.
-      if (!productionOrigin?.cell) {
-        const owned = game.productionSites.filter(other => other.owner === 'friendly');
-        const start = owned.indexOf(site);
-        const next = [...owned.slice(start + 1), ...owned.slice(0, start)].find(other => game.productionStatus(other) === 'ready');
-        if (next) {
-          selectedFactory = next;
-          productionNotice = `${siteLabel(site)}で${unit.name}を生産しました（−${currency.format(site.production.cost)}）。続けて${siteLabel(next)}で生産できます。`;
-        }
-      }
-      saveProgress();
-      render();
-      flashMapTile(unit, 'deploy');
-      if (productionDialog.open) deploymentSpeech = unit;
-      else sayOnMap('deploy', {unit});
+      const site = selectedFactory;
+      const cost = game.productionCost(type.id);
+      const fundsAfter = game.funds.friendly - cost;
+      const note = `${siteLabel(site)}で${type.name}を生産します。費用 ${currency.format(cost)} ／ 生産後の資金 ${currency.format(fundsAfter)}`;
+      combatAudio.cue('open');
+      confirmMenu(button, 'ユニットを生産しますか？', note, '生産する', () => produceUnit(type, site), false);
     });
     productionCatalog.append(button);
   }
