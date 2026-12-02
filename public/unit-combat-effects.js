@@ -36,6 +36,7 @@ const UnitCombatEffects = (() => {
     spring:   ['ribbon', '#e9c898', 43, 46, 20],
     track:    ['stone', '#ffb77b', 50, 19, 20],
     plate:    ['plate', '#e8f1fa', 40, 25, 27],
+    turret:   ['plate', '#ffd5a7', 34, 69, 35],
     carriage: ['plate', '#d2bbb0', 42, 55, 21],
     ember:    ['spark', '#ff912f', 35, 43, -9],
     rack:     ['spark', '#ffbd7e', 50, 67, 16],

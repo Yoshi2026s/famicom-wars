@@ -61,6 +61,24 @@ test('全兵種が専用の発射間隔・閃光・被弾・撃破の組み合�
   assert.deepEqual([attacks.size, bodies.size], [units.length, units.length]);
 });
 
+test('全兵種の被弾・撃破で、対応する破片が実際に生成される', () => {
+  const source = readFileSync(new URL('../public/unit-combat-effects.js', import.meta.url), 'utf8');
+  const document = {
+    createDocumentFragment: () => ({pieces: [], append(piece) { this.pieces.push(piece); }}),
+    createElement: () => ({dataset: {}, style: {}}),
+  };
+  const effects = new Function('document', source + '\nreturn UnitCombatEffects;')(document);
+  const layer = {replaceChildren(fragment) { this.pieces = fragment.pieces; }};
+  for (const {id} of units) {
+    const spec = effects.profile(id);
+    for (const [fatal, damage, count] of [[false, 3, 8], [true, 10, 16]]) {
+      effects.impact(layer, spec, {fatal, deflected: false, damage, direction: 1});
+      assert.equal(layer.pieces.length, count, id);
+      assert.ok(layer.pieces.every(piece => piece.dataset.shape && !piece.style.cssText.includes('NaN')), id);
+    }
+  }
+});
+
 test('小型スピーカーを想定した帯域で、陸海空の着弾とレア演出の立ち上がりが埋もれない', () => {
   const audio = load();
   const rate = 22050;
