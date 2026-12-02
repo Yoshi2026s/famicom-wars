@@ -1,0 +1,121 @@
+.weapon-flashes {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+.weapon-flash {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: calc(clamp(16px, 6vw, 45px) * var(--weight));
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  rotate: var(--facing-angle);
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffdf0 0 10%, var(--energy) 24%, #ff792b66 55%, transparent 72%);
+  opacity: 0;
+}
+.weapon-flash[data-shape="pin"] { aspect-ratio: 2.75; border-radius: 20% 90% 90% 20%; }
+.weapon-flash[data-shape="fan"] {
+  aspect-ratio: 1.7;
+  clip-path: polygon(0 48%, 100% 0, 74% 43%, 100% 62%, 67% 64%, 91% 100%);
+}
+.weapon-flash[data-shape="ring"] { border: 2px solid var(--energy); box-shadow: inset 0 0 7px var(--energy); }
+.weapon-flash[data-shape="flare"] {
+  aspect-ratio: 1.9;
+  background: linear-gradient(90deg, transparent, #ffad5d88 30%, var(--energy) 68%, #fffbeb 82%, transparent);
+}
+.weapon-flash[data-shape="vent"] {
+  aspect-ratio: 1.7;
+  background: radial-gradient(ellipse, #ffedae 0 14%, var(--energy) 28%, #e0c1ad75 60%, transparent 72%);
+}
+.weapon-flash[data-shape="needle"] { aspect-ratio: 4; border-top: 1px solid var(--energy); }
+.weapon-flash[data-shape="drop"] { aspect-ratio: .63; }
+.weapon-flash[data-shape="water"] {
+  rotate: none;
+  aspect-ratio: 2.5;
+  background: radial-gradient(ellipse, transparent 34%, #ccffff 48%, var(--energy) 55%, transparent 69%);
+}
+
+.unit-fragments {
+  position: absolute;
+  left: var(--hit-x, 50%);
+  top: var(--hit-y, 50%);
+  z-index: 3;
+  pointer-events: none;
+}
+.unit-fragment {
+  position: absolute;
+  width: var(--width);
+  aspect-ratio: 1;
+  background: var(--tint);
+  opacity: 0;
+}
+.unit-fragment[data-shape="cloud"] {
+  width: calc(var(--width) * 4);
+  background: radial-gradient(ellipse, var(--tint), transparent 70%);
+}
+.unit-fragment[data-shape="ribbon"] { aspect-ratio: 3; border-radius: 40% 15% 60% 10%; }
+.unit-fragment[data-shape="plate"] { aspect-ratio: 2.2; clip-path: polygon(0 20%, 80% 0, 100% 72%, 22% 100%); }
+.unit-fragment[data-shape="stone"] { clip-path: polygon(0 32%, 55% 0, 100% 26%, 83% 100%, 28% 87%); }
+.unit-fragment[data-shape="spark"] {
+  aspect-ratio: 3.5;
+  background: linear-gradient(90deg, transparent, var(--tint) 64%, #fff);
+  box-shadow: 0 0 3px var(--tint);
+}
+.unit-fragment[data-shape="wheel"] { border: 2px solid #2b2825; border-radius: 50%; }
+.unit-fragment[data-shape="droplet"] { aspect-ratio: .55; border-radius: 40% 60% 50% 50%; }
+.unit-fragment[data-shape="bubble"] { border: 1px solid var(--tint); border-radius: 50%; background: #c2f3fa20; }
+
+.platoon .formation[data-domain="land"]:not(:is([data-kind="infantry"], [data-kind="antitank"], [data-kind="mortar"])) {
+  --loss-motion: chassis-loss;
+}
+.formation[data-kind="scout"] { --skid: -34%; --chassis-pitch: 16deg; }
+.formation[data-kind="support"] { --skid: -12%; --chassis-pitch: -13deg; }
+.formation[data-kind="tank"] { --skid: -9%; --chassis-pitch: 4deg; }
+.formation[data-kind="heavytank"] { --skid: -4%; --chassis-pitch: -3deg; }
+.formation[data-kind="artillery"] { --skid: -17%; --chassis-pitch: -9deg; }
+.formation[data-kind="rocket"] { --skid: -10%; --chassis-pitch: 12deg; }
+.formation[data-kind="antiair"] { --skid: -23%; --chassis-pitch: 8deg; }
+.formation[data-kind="samlauncher"] { --skid: -11%; --chassis-pitch: -17deg; }
+
+/* Different airframes bank or roll, and different hulls founder at their own angle. */
+.formation[data-kind="fighter"] { --fall-bank: 38deg; --fall-drift: 40%; --fall-drop: 64%; --air-hit-bank: -18deg; }
+.formation[data-kind="helicopter"] { --fall-bank: -54deg; --fall-drift: 2%; --fall-drop: 90%; --air-hit-bank: 21deg; --air-slip: -4%; }
+.formation[data-kind="drone"] { --fall-bank: 150deg; --fall-drift: 20%; --fall-drop: 83%; --air-hit-bank: -32deg; }
+.formation[data-kind="striker"] { --fall-bank: 69deg; --fall-drift: 31%; --fall-drop: 76%; --air-hit-bank: 10deg; --air-slip: -19%; }
+.formation[data-kind="bomber"] { --fall-bank: 17deg; --fall-drift: 9%; --fall-drop: 58%; --air-hit-bank: -6deg; --air-slip: -6%; }
+.formation[data-kind="patrol"] { --sink-pitch: -24deg; --sink-depth: 70%; --sink-drift: -19%; --hull-roll: 13deg; }
+.formation[data-kind="destroyer"] { --sink-pitch: 26deg; --sink-depth: 57%; --sink-drift: -5%; --hull-roll: -8deg; }
+.formation[data-kind="cruiser"] { --sink-pitch: -11deg; --sink-depth: 63%; --sink-drift: -8%; --hull-roll: 4deg; }
+.formation[data-kind="battleship"] { --sink-pitch: -32deg; --sink-depth: 46%; --sink-drift: -3%; --hull-roll: 2deg; --hull-drift: -3%; }
+.formation[data-kind="submarine"] { --sink-pitch: 3deg; --sink-depth: 93%; --sink-drift: 0%; --hull-roll: 1deg; }
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-phase="attack"] .weapon-flash { animation: weapon-pulse .24s var(--wait) ease-out both; }
+  [data-phase="attack"] .weapon-flash[data-shape="water"] { animation-duration: .42s; }
+  [data-phase="attack"] .weapon-flash[data-shape="ring"] { animation-duration: .32s; }
+  [data-phase="impact"] .unit-fragment { animation: fragment-flight var(--life) var(--wait) cubic-bezier(.21,.61,.42,1) both; }
+  [data-phase="attack"] .formation[data-role="attacking"] .fighter:not([data-firing]) { animation: none; }
+  html.timers-held :is(.weapon-flash, .unit-fragment, .combat-volley > *, .combat-contacts > *, .fighter, .fighter-sprite) {
+    animation-play-state: paused;
+  }
+}
+@keyframes weapon-pulse {
+  0% { opacity: .95; scale: .32; }
+  26% { opacity: .9; scale: 1.05; }
+  100% { opacity: 0; scale: 1.7; }
+}
+@keyframes fragment-flight {
+  0% { opacity: .75; transform: scale(.45); }
+  33% { opacity: 1; transform: translate(calc(var(--dx) * .62), var(--lift)) rotate(calc(var(--turn) * .37)); }
+  78% { opacity: .68; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--drop)) rotate(var(--turn)) scale(.66); }
+}
+@keyframes chassis-loss {
+  from { transform: translateX(-4%); }
+  34% { transform: translate(calc(var(--skid, -9%) * .8), -3%) rotate(var(--chassis-pitch, 4deg)); }
+  76% { opacity: .95; }
+  to { transform: translate(var(--skid, -9%), 7%) rotate(calc(var(--chassis-pitch, 4deg) * .46)); opacity: .55; }
+}

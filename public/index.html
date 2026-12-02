@@ -10,21 +10,23 @@
     <link rel="icon" type="image/png" sizes="192x192" href="./assets/home-icon-192.png">
     <link rel="manifest" href="./manifest.webmanifest">
     <link rel="stylesheet" href="./style.css?v=naval-objectives">
-    <link rel="stylesheet" href="./combat.css?v=cinema-resonance">
-    <link rel="stylesheet" href="./combat-fx.css?v=engagement">
+    <link rel="stylesheet" href="./combat.css?v=unit-effects">
+    <link rel="stylesheet" href="./combat-fx.css?v=unit-effects">
     <link rel="stylesheet" href="./battlefield.css?v=engagement">
     <link rel="stylesheet" href="./presentation.css?v=engagement">
     <link rel="stylesheet" href="./combat-cinematic.css?v=engagement">
+    <link rel="stylesheet" href="./unit-combat-effects.css?v=unit-effects">
     <script defer src="./coastal-scenario.js?v=coastal"></script>
     <script defer src="./map-generator.js?v=naval-objectives"></script>
     <script defer src="./rules.js?v=naval-objectives"></script>
     <script defer src="./crossing-save.js?v=coastal"></script>
-    <script defer src="./combat-audio.js?v=cinema-resonance"></script>
+    <script defer src="./combat-audio.js?v=unit-effects"></script>
     <script defer src="./music.js?v=cinema-resonance"></script>
     <script defer src="./orientation.js?v=fx1"></script>
     <script defer src="./unit-art.js?v=cinema-resonance"></script>
     <script defer src="./scene-art.js?v=content2"></script>
-    <script defer src="./combat.js?v=engagement"></script>
+    <script defer src="./unit-combat-effects.js?v=unit-effects"></script>
+    <script defer src="./combat.js?v=unit-effects"></script>
     <script defer src="./map-art.js?v=engagement"></script>
     <script defer src="./map-dialogue.js?v=1"></script>
     <script defer src="./game.js?v=engagement"></script>
@@ -349,11 +351,13 @@
             <div class="combat-embers"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
             <div class="formation ally"></div><div class="formation foe"></div>
             <i class="combat-lock"></i>
-            <div class="combat-volley"><i></i><i></i><i></i><b></b><b></b><b></b></div>
-            <div class="combat-contacts"><i></i><i></i><i></i></div>
+            <div class="combat-volley" aria-hidden="true"></div>
+            <div class="combat-contacts"></div>
+            <div class="weapon-flashes"></div>
             <i class="combat-launch-wake"></i>
             <div class="combat-hit">
               <i class="combat-impact"></i><i class="combat-smoke"></i><i class="combat-sparks"></i><i class="combat-wreck"></i>
+              <div class="unit-fragments"></div>
               <i class="combat-impact-light"></i>
               <i class="combat-blast"></i><i class="combat-ring"></i>
               <span class="combat-debris"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>

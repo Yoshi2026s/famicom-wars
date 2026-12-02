@@ -18,10 +18,9 @@ const combatScreen = (() => {
   const camera = dialog.querySelector('.combat-camera');
   const backdrop = camera.querySelector('.combat-backdrop img');
   const volley = camera.querySelector('.combat-volley');
-  const rays = volley.getElementsByTagName('i');
-  const puffs = volley.getElementsByTagName('b');
-  const contacts = camera.querySelector('.combat-contacts').children;
-  const impactEffects = camera.querySelector('.combat-hit');
+  const contacts = camera.querySelector('.combat-contacts');
+  const flashes = camera.querySelector('.weapon-flashes');
+  const fragments = camera.querySelector('.unit-fragments');
   const targetLock = camera.querySelector('.combat-lock');
   const formations = {player: camera.querySelector('.ally'), enemy: camera.querySelector('.foe')};
   const versus = dialog.querySelector('.combat-versus');
@@ -39,19 +38,19 @@ const combatScreen = (() => {
     {x: 52, y: 31, scale: .8, z: 2}, {x: 0, y: 34, scale: .76, z: 1},
   ];
   const tactics = {
-    infantry: {slots: [[0, 0], [5, 0], [3, 0]], muzzle: [.89, .57], hit: .56, aim: 320, flight: 240, attack: '一斉射撃'},
-    scout: {slots: [[0, 0], [0, 82], [0, 164]], muzzle: [.88, .44], hit: .66, aim: 245, flight: 210, attack: '機銃を連射'},
-    support: {slots: [[0, 0], [0, 120]], muzzle: [.66, .16], hit: .58, aim: 415, flight: 525, attack: '支援弾を発射'},
-    tank: {slots: [[0, 0]], muzzle: [.96, .48], hit: .61, aim: 420, flight: 250, attack: '主砲を発射'},
-    artillery: {profile: 'support', slots: [[0, 0]], muzzle: [.84, .34], flight: 575, attack: '榴弾を発射'},
-    rocket: {profile: 'support', slots: [[0, 0], [0, 85], [0, 170]], muzzle: [.72, .36], flight: 510, attack: 'ロケット弾を斉射'},
+    infantry: {muzzle: [.89, .57], hit: .56, aim: 320, flight: 240, attack: '一斉射撃'},
+    scout: {muzzle: [.88, .44], hit: .66, aim: 245, flight: 210, attack: '機銃を連射'},
+    support: {muzzle: [.66, .16], hit: .58, aim: 415, flight: 525, attack: '支援弾を発射'},
+    tank: {muzzle: [.96, .48], hit: .61, aim: 420, flight: 250, attack: '主砲を発射'},
+    artillery: {profile: 'support', muzzle: [.84, .34], flight: 575, attack: '榴弾を発射'},
+    rocket: {profile: 'support', muzzle: [.72, .36], flight: 510, attack: 'ロケット弾を斉射'},
     antiair: {profile: 'scout', muzzle: [.77, .38], flight: 185, attack: '対空砲を連射'},
     helicopter: {profile: 'support', muzzle: [.77, .60], hit: .50, flight: 340, attack: 'ロケット弾を発射'},
-    fighter: {profile: 'scout', slots: [[0, 0], [0, 115]], muzzle: [.78, .48], hit: .48, flight: 235, attack: '空対空ミサイルを発射'},
-    bomber: {profile: 'tank', slots: [[0, 0], [0, 135]], muzzle: [.57, .68], hit: .52, flight: 440, attack: '爆弾を投下'},
+    fighter: {profile: 'scout', muzzle: [.78, .48], hit: .48, flight: 235, attack: '空対空ミサイルを発射'},
+    bomber: {profile: 'tank', muzzle: [.57, .68], hit: .52, flight: 440, attack: '爆弾を投下'},
     patrol: {profile: 'scout', muzzle: [.78, .50], hit: .58, attack: '速射砲を連射'},
     destroyer: {profile: 'support', muzzle: [.76, .45], hit: .57, flight: 410, attack: '誘導弾を発射'},
-    battleship: {profile: 'tank', slots: [[0, 0], [0, 125]], muzzle: [.78, .43], hit: .58, flight: 395, attack: '艦砲を斉射'},
+    battleship: {profile: 'tank', muzzle: [.78, .43], hit: .58, flight: 395, attack: '艦砲を斉射'},
     antitank: {profile: 'infantry', attack: '対戦車ロケットを発射'},
     heavytank: {profile: 'tank', attack: '主砲を発射'},
     drone: {profile: 'scout', hit: .5, attack: '誘導ミサイルを発射'},
@@ -62,10 +61,6 @@ const combatScreen = (() => {
     striker: {profile: 'tank', hit: .52, flight: 300, attack: '対地ロケットを発射'},
   };
 
-  // What each weapon fires, for the look and arc of its rounds.
-  const rounds = {fighter: 'missile', drone: 'missile', samlauncher: 'missile', cruiser: 'missile', destroyer: 'missile',
-    antitank: 'missile', striker: 'missile', artillery: 'shell', mortar: 'shell', bomber: 'bomb', submarine: 'torpedo'};
-  const profileRounds = {infantry: 'bullet', scout: 'tracer', support: 'rocket', tank: 'shell'};
   // Stereo position (-0.85 left … 0.85 right) for a point across the field (0…1).
   const panAt = x => Math.max(-.85, Math.min(.85, x * 2 - 1));
 
@@ -225,7 +220,7 @@ const combatScreen = (() => {
     dialog.dataset.attackDomain = formations[attacker].dataset.domain;
     dialog.dataset.defenseProfile = formations[defender].dataset.profile;
     dialog.dataset.defenseDomain = formations[defender].dataset.domain;
-    dialog.dataset.round = rounds[dialog.dataset.armament] ?? profileRounds[dialog.dataset.attackProfile] ?? 'shell';
+    dialog.dataset.round = UnitCombatEffects.profile(dialog.dataset.armament).round;
     dialog.dataset.defenseTerrain = formations[defender].hasAttribute('data-fortress') ? 'fortress' : formations[defender].dataset.terrain;
     delete dialog.dataset.lethal;
     for (const flag of ['data-guarded', 'data-deflected', 'data-armored', 'data-glance']) dialog.removeAttribute(flag);
@@ -261,37 +256,50 @@ const combatScreen = (() => {
 
   function startVolley() {
     const fromPlayer = dialog.dataset.attacker === 'player';
-    const {slots, muzzle, flight, attack} = attackTactics(dialog.dataset.armament);
+    const {muzzle, flight, attack} = attackTactics(dialog.dataset.armament);
+    const spec = UnitCombatEffects.profile(dialog.dataset.armament);
+    const lastShot = spec.cadence.at(-1);
+    const playVolley = () => combatAudio.cue(`shot-${dialog.dataset.armament}`, fromPlayer ? -.64 : .64);
+    status.textContent = `${teamNames[dialog.dataset.attacker]}が${attack}！`;
+    if (motion.matches) {
+      dialog.dataset.phase = 'attack';
+      playVolley();
+      scene.timer = portraitMode.schedule(showImpact, Math.min(450, lastShot + Math.round(flight * .55) + 45));
+      return;
+    }
     const [muzzleX, muzzleY] = window.UnitArt?.muzzle(dialog.dataset.armament) ?? muzzle;
     const hitHeight = attackTactics(dialog.dataset.defender).hit;
     const attackers = formations[fromPlayer ? 'player' : 'enemy'].children;
-    const squadron = !footKinds.has(formations[fromPlayer ? 'player' : 'enemy'].dataset.kind);
     const defenders = formations[fromPlayer ? 'enemy' : 'player'].children;
     const view = camera.getBoundingClientRect();
     const point = (unit, x, y) => {
       const box = unit.getBoundingClientRect();
       return [(box.left + box.width * x - view.left) / view.width, (box.top + box.height * y - view.top) / view.height];
     };
-    let lastShot = 0;
+    const rounds = document.createDocumentFragment();
+    const arrivals = document.createDocumentFragment();
+    const launchEffects = document.createDocumentFragment();
     const lights = camera.parentElement.style;
-    for (const [lane, ray] of [...rays].entries()) {
-      const laneSpec = squadron && attackers[lane] ? [lane, (slots[lane] ?? slots[0])[1]] : slots[lane];
-      const shooter = attackers[laneSpec?.[0]];
-      ray.hidden = !shooter;
-      puffs[lane].hidden = !shooter;
-      contacts[lane].hidden = !shooter;
-      if (!shooter) continue;
-      const [slot, pause] = laneSpec;
-      const delay = Number.parseInt(shooter.style.getPropertyValue('--fire-delay'), 10) + pause;
-      lastShot = Math.max(lastShot, delay);
+    for (const shooter of attackers) shooter.removeAttribute('data-firing');
+    for (const [lane, delay] of spec.cadence.entries()) {
+      const slot = lane % Math.min(attackers.length, 3);
+      const shooter = attackers[slot];
+      if (!shooter.hasAttribute('data-firing')) {
+        shooter.setAttribute('data-firing', '');
+        shooter.style.setProperty('--fire-delay', `${delay}ms`);
+      }
+      const ray = document.createElement('i');
+      const puff = document.createElement('b');
+      const contact = document.createElement('i');
       ray.style.setProperty('--shot-delay', `${delay}ms`);
       ray.style.setProperty('--flight', `${flight}ms`);
+      ray.style.setProperty('--shot', spec.color);
       const [fromX, fromY] = point(shooter, fromPlayer ? muzzleX : 1 - muzzleX, muzzleY);
-      const [toX, toY] = point(defenders[slot] ?? defenders[0], .50, hitHeight + lane * .03);
+      const [toX, toY] = point(defenders[slot] ?? defenders[0], .50, hitHeight + (lane % 3) * .03);
       const dx = (toX - fromX) * view.width;
       const dy = (toY - fromY) * view.height;
       const angle = Math.atan2(dy, dx);
-      const arc = view.height * (.20 + lane * .042);
+      const arc = view.height * ((spec.arc ?? .11) + (lane % 3) * .027);
       for (const [property, value] of [['from-x', fromX], ['from-y', fromY], ['to-x', toX], ['to-y', toY]]) {
         ray.style.setProperty('--' + property, value * 100 + '%');
       }
@@ -299,11 +307,14 @@ const combatScreen = (() => {
       ray.style.setProperty('--arc-rise', `${arc}px`);
       ray.style.setProperty('--launch', `${Math.atan2(dy - arc * 2, dx)}rad`);
       ray.style.setProperty('--fall', `${Math.atan2(dy + arc * 2, dx)}rad`);
-      puffs[lane].style.cssText = ray.style.cssText;
-      const contactStyle = contacts[lane].style;
+      puff.style.cssText = ray.style.cssText;
+      const contactStyle = contact.style;
       contactStyle.setProperty('--to-x', `${toX * 100}%`);
       contactStyle.setProperty('--to-y', `${toY * 100}%`);
       contactStyle.setProperty('--arrival', `${delay + flight}ms`);
+      rounds.append(ray, puff);
+      arrivals.append(contact);
+      UnitCombatEffects.launch(launchEffects, spec, fromX, fromY, delay, angle);
       if (lane === 0) {
         // The camera carries the impact point so it can zoom on it; the blast layers inherit it.
         camera.style.setProperty('--hit-x', toX * 100 + '%');
@@ -318,14 +329,15 @@ const combatScreen = (() => {
         lights.setProperty('--glow-y', toY * 100 + '%');
       }
     }
+    volley.replaceChildren(rounds);
+    contacts.replaceChildren(arrivals);
+    flashes.replaceChildren(launchEffects);
     // The camera follows the last round to the target.
     camera.style.setProperty('--cam-delay', `${lastShot}ms`);
     camera.style.setProperty('--cam-follow', `${flight}ms`);
     dialog.dataset.phase = 'attack';
-    const team = teamNames[dialog.dataset.attacker];
-    status.textContent = `${team}が${attack}！`;
-    if (motion.matches) combatAudio.play(`shot-${dialog.dataset.armament}`, fromPlayer ? -.62 : .62);
-    scene.timer = portraitMode.schedule(showImpact, motion.matches ? 160 : lastShot + flight + 35);
+    playVolley();
+    scene.timer = portraitMode.schedule(showImpact, lastShot + flight + 35);
   }
 
   function defenseMessage(hit) {
@@ -384,16 +396,21 @@ const combatScreen = (() => {
     cover.hidden = !defense;
     status.textContent = defense ? `${impact}（${defense}）` : impact;
     dialog.dataset.lethal = String(remaining === 0);
+    if (!motion.matches) {
+      UnitCombatEffects.impact(fragments, UnitCombatEffects.profile(dialog.dataset.defender),
+        {fatal: remaining === 0, deflected, damage: hit.damage, direction: hit.attacker === 'player' ? 1 : -1});
+    }
     dialog.dataset.phase = 'impact';
     speech.hidden = true;
     const hitX = Number.parseFloat(camera.style.getPropertyValue('--hit-x')) / 100;
     const pan = Number.isFinite(hitX) ? panAt(hitX) : hit.attacker === 'player' ? .55 : -.55;
     const body = `${remaining ? 'impact' : 'defeat'}-${dialog.dataset.defender}:${dialog.dataset.defenseDomain}`;
     if (deflected) {
-      combatAudio.play(body, pan, {gain: .45});
+      combatAudio.play(body, pan, {gain: .36});
       combatAudio.play('accent-blocked', pan, {at: .03});
     } else {
       combatAudio.play(body, pan);
+      if (combatAudio.enabled && (hit.critical || !remaining || hit.damage >= 5)) music.duck(remaining ? 520 : 950);
       if (hit.critical) combatAudio.play('accent-critical', pan * .5);
       if (!remaining) combatAudio.play('accent-kill', pan * .3, {at: .16});
     }
@@ -410,14 +427,13 @@ const combatScreen = (() => {
 
   function showResult(autoReturn) {
     portraitMode.cancel(scene.timer);
-    combatAudio.stop();
+    if (!autoReturn) combatAudio.stop();
     // Skipping mid-impact must not leave falling units, critical styling or rounds on the result.
     removeRetreatingFighters();
     clearCutIn();
     speech.hidden = true;
     dialog.removeAttribute('data-critical');
-    for (const ray of rays) ray.hidden = true;
-    for (const puff of puffs) puff.hidden = true;
+    for (const layer of [volley, contacts, flashes, fragments]) layer.replaceChildren();
     const [attack, counter] = scene.strikes;
     const outcome = counter ?? attack;
     showForces(outcome);
@@ -504,14 +520,6 @@ const combatScreen = (() => {
     event.preventDefault();
     if (scene) advanceScene();
   });
-  volley.addEventListener('animationstart', (event) => {
-    if (scene && !portraitMode.blocked && dialog.dataset.phase === 'attack'
-      && event.target.localName === 'i' && !event.pseudoElement) {
-      const fromX = Number.parseFloat(event.target.style.getPropertyValue('--from-x')) / 100;
-      combatAudio.play(`shot-${dialog.dataset.armament}`, Number.isFinite(fromX) ? panAt(fromX) : dialog.dataset.attacker === 'player' ? -.62 : .62);
-    }
-  });
-
   return {
     get active() { return scene !== null; },
     open({map, attacker, friendly, enemy, enemyPosition, resolve, onReturn}) {

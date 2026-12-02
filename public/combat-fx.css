@@ -121,24 +121,6 @@
   background-position-y: var(--pose-aim);
   animation: var(--fire-motion) var(--fire-time) var(--fire-delay) steps(1, end) forwards;
 }
-[data-phase="attack"] .formation[data-role="attacking"] .fighter::after { animation: muzzle .105s var(--fire-delay) ease-out forwards; }
-[data-phase="attack"] .formation[data-role="attacking"][data-profile="scout"] .fighter::after { animation: muzzle 82ms var(--fire-delay) ease-out 3 forwards; }
-[data-phase="attack"] .formation[data-role="attacking"][data-profile="support"] .fighter::after {
-  animation: muzzle 120ms var(--fire-delay) ease-out 2 forwards; background: radial-gradient(circle at 24% 62%, #fffbd5 20%, #ff9a65 49%, transparent 76%);
-}
-/* Big guns flare twice as large; missiles leave a white exhaust flash. */
-[data-round="shell"][data-phase="attack"] .formation[data-role="attacking"] .fighter::after {
-  animation: muzzle-heavy .26s var(--fire-delay) ease-out forwards; transform-origin: 0 50%;
-}
-[data-round="missile"][data-phase="attack"] .formation[data-role="attacking"] .fighter::after {
-  animation: muzzle .16s var(--fire-delay) ease-out forwards;
-  background: radial-gradient(circle at 30% 55%, #ffffff 18%, #ffe3b0 40%, #d9d4cc88 62%, transparent 78%);
-}
-@keyframes muzzle-heavy {
-  from { opacity: 1; transform: scale(.5); } 18% { opacity: 1; transform: scale(1.7) rotate(-4deg); }
-  45% { opacity: .75; transform: scale(1.95) rotate(3deg); } to { opacity: 0; transform: scale(2.3); }
-}
-
 /* Muzzle light and the glow of the blast, cast over units and ground. */
 .combat-camera::before, .combat-camera::after {
   content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; mix-blend-mode: screen;
@@ -480,7 +462,8 @@
   from { transform: translate(calc(var(--fall-dir, 1) * -5%), -3%) rotate(calc(var(--fall-dir, 1) * -8deg)); }
   30% { transform: translate(calc(var(--fall-dir, 1) * 4%), 10%) rotate(calc(var(--fall-dir, 1) * 16deg)); }
   80% { opacity: 1; }
-  to { opacity: 0; transform: translate(calc(var(--fall-dir, 1) * 16%), 78%) rotate(calc(var(--fall-dir, 1) * 48deg)); }
+  to { opacity: 0; transform: translate(calc(var(--fall-dir, 1) * var(--fall-drift, 16%)), var(--fall-drop, 78%))
+    rotate(calc(var(--fall-dir, 1) * var(--fall-bank, 48deg))); }
 }
 .formation[data-domain="air"] .fighter.retreating .fighter-sprite::before,
 .formation[data-domain="air"] .fighter.retreating .fighter-sprite::after { content: ""; position: absolute; pointer-events: none; }
@@ -515,7 +498,11 @@
   animation: sink-bubbles .89s var(--loss-delay, 0s) ease-out both;
 }
 @keyframes sea-founder { 0%, 74% { opacity: 1; } to { opacity: 0; } }
-@keyframes ship-sink { from { translate: 0 0; rotate: 0deg; } 22% { translate: 0 6%; rotate: 6deg; } to { translate: -6% 62%; rotate: -16deg; opacity: .7; } }
+@keyframes ship-sink {
+  from { translate: 0 0; rotate: 0deg; }
+  22% { translate: 0 6%; rotate: calc(var(--sink-pitch, -16deg) * -.36); }
+  to { translate: var(--sink-drift, -6%) var(--sink-depth, 62%); rotate: var(--sink-pitch, -16deg); opacity: .7; }
+}
 @keyframes sink-bubbles { from { opacity: 0; scale: .6; } 35% { opacity: 1; } to { opacity: 0; scale: 1.45 1.2; translate: 0 -30%; } }
 /* Fade the wrecks with opacity instead of animating filter (cheaper, and keeps their drop shadow). */
 @keyframes scout-down { from { transform: translateX(-6%); } 30% { transform: translateX(-32%) rotate(15deg); } to { transform: translateX(-38%) rotate(7deg); opacity: .72; } }
