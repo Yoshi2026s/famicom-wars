@@ -111,7 +111,7 @@ dialog:not(#combat-screen, .title-screen, .portrait-notice) {
   box-shadow: 0 16px 52px #05112188, inset 0 3px #a1bac1;
 }
 dialog::backdrop { background: #081722b8; }
-.field-dialog > header { background: linear-gradient(110deg, #dcebed, #edf2f1); }
+.field-dialog > header { color: #173746; background: linear-gradient(110deg, #dcebed, #edf2f1); }
 .end:not([aria-disabled="true"], .danger) {
   color: #392918;
   background: linear-gradient(#ffedba, #f1bd6e);
@@ -147,7 +147,8 @@ dialog::backdrop { background: #081722b8; }
 .title-shade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(#07141c40, transparent 36%, transparent 61%, #07131ad1);
+  background: linear-gradient(#07141c69, transparent 31%, transparent 56%, #07131ae8),
+    linear-gradient(90deg, #09172285, transparent 20% 80%, #09172285);
 }
 .title-logo { margin-top: clamp(12px, 4dvh, 42px); gap: 8px; }
 .title-logo small { color: #ffe3ac; }
@@ -182,6 +183,10 @@ dialog::backdrop { background: #081722b8; }
 .title-button:disabled small { color: #a2b3bc; }
 .title-button.minor { background: #132430ec; }
 .title-button:focus-visible { outline-color: #fff2c4; }
+@media (hover: hover) {
+  .title-button:enabled:hover { box-shadow: inset 0 0 0 1px #ffedbe, 0 4px 12px #030a10cc; }
+}
+.title-button:enabled:active { filter: brightness(.88); }
 @media (min-width: 650px) {
   .title-backdrop { mask-image: linear-gradient(90deg, transparent, black 13% 87%, transparent); }
 }
@@ -200,6 +205,18 @@ dialog::backdrop { background: #081722b8; }
   box-shadow: 0 0 0 1px #12242c, 0 1px 4px #0a171bc4;
 }
 .board.art-ready .tile.enemy::before { border-radius: 4px; transform: skew(-14deg); }
+.board.art-ready .tile:is(.occupied, .enemy)[data-unit-domain="air"]::before {
+  height: 13%;
+  bottom: 6%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #091b2e8f, #2239455c);
+  border-style: dashed;
+}
+.board.art-ready .tile:is(.occupied, .enemy)[data-unit-domain="sea"]::before {
+  height: 12%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #103742, 0 2px 7px #9fe3ef8c;
+}
 .board.art-ready .tile.target::after {
   color: #fff8e9;
   background: #7e291a;
@@ -256,6 +273,20 @@ dialog::backdrop { background: #081722b8; }
   border-radius: 4px;
   background: none;
 }
+.map-route[data-entry]::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 7px;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  rotate: var(--heading, -45deg);
+  border: solid var(--route-color);
+  border-width: 0 2px 2px 0;
+}
+.map-route[data-entry="north"] { --heading: 45deg; }
+.map-route[data-entry="east"] { --heading: 135deg; }
+.map-route[data-entry="south"] { --heading: 225deg; }
 .overview-cell[data-terrain="hill"] { --terrain-color: #9aa861; }
 .overview-cell[data-terrain="beach"] { --terrain-color: #e8ca9d; }
 .overview-cell[data-terrain="ruins"] { --terrain-color: #98857c; }
@@ -266,6 +297,18 @@ dialog::backdrop { background: #081722b8; }
   border-radius: 2px;
   box-shadow: 0 0 0 1px #1c3444, inset 0 0 0 2px #1436417a;
   background: #ecffed18;
+}
+.overview-grid { border: 2px solid #173749; box-shadow: 0 2px 12px #142f4547; }
+.overview-cell[data-facility-kind="port"]:not([data-side])::after {
+  content: "";
+  width: 52%;
+  aspect-ratio: 1;
+  background: #bcf7f8;
+  rotate: 45deg;
+}
+.overview-cell[data-facility-kind="platform"]:not([data-side])::after {
+  border-radius: 50%;
+  outline: 1px solid #173b4b;
 }
 
 .map-feedback, .map-feedback[data-effect] {
@@ -283,6 +326,8 @@ dialog::backdrop { background: #081722b8; }
 .map-feedback[data-effect="heal"] { --flash: #b9f395; }
 .map-feedback[data-effect="secured"] { --flash: var(--gold); }
 .map-feedback[data-effect="secured"][data-side="enemy"] { --flash: var(--enemy); }
+.map-feedback[data-effect="locate"] { --flash: #dcf9ff; }
+.map-feedback[data-effect="locate"]::before { border-style: dashed; }
 .map-feedback::before, .map-feedback::after {
   content: "";
   position: absolute;

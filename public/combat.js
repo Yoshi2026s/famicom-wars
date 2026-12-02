@@ -4,6 +4,7 @@ const combatScreen = (() => {
   const dialog = document.getElementById('combat-screen');
   const advance = document.getElementById('combat-advance');
   const status = document.getElementById('combat-status');
+  const report = dialog.querySelector('.combat-report');
   const stage = document.getElementById('combat-stage');
   const speech = dialog.querySelector('.combat-speech');
   const speaker = document.getElementById('combat-speaker');
@@ -19,6 +20,7 @@ const combatScreen = (() => {
   const volley = camera.querySelector('.combat-volley');
   const rays = volley.getElementsByTagName('i');
   const puffs = volley.getElementsByTagName('b');
+  const contacts = camera.querySelector('.combat-contacts').children;
   const impactEffects = camera.querySelector('.combat-hit');
   const targetLock = camera.querySelector('.combat-lock');
   const formations = {player: camera.querySelector('.ally'), enemy: camera.querySelector('.foe')};
@@ -122,10 +124,11 @@ const combatScreen = (() => {
     const skies = units.every(formation => formation.dataset.domain === 'air');
     const ground = units.filter(({dataset}) => dataset.domain === 'land').map(({dataset}) => dataset.terrain);
     const port = units.some(({dataset}) => dataset.domain === 'sea' && dataset.facility === 'port');
+    const platform = units.some(({dataset}) => dataset.facility === 'platform');
     const land = landPanoramas.find(([, terrains]) => terrains.some(terrain => ground.includes(terrain)));
     dialog.toggleAttribute('data-coastal', coastal);
     dialog.toggleAttribute('data-skies', skies);
-    const panorama = coastal ? (port ? 'harbor' : 'bay') : skies ? 'clouds' : land?.[0] ?? 'valley';
+    const panorama = coastal ? (platform ? 'platform' : port ? 'harbor' : 'bay') : skies ? 'clouds' : land?.[0] ?? 'valley';
     dialog.dataset.panorama = panorama;
     const path = './assets/battle-' + panorama + '.webp';
     if (backdrop.getAttribute('src') === path && (backdrop.naturalWidth || !backdrop.complete)) return;
@@ -276,6 +279,7 @@ const combatScreen = (() => {
       const shooter = attackers[laneSpec?.[0]];
       ray.hidden = !shooter;
       puffs[lane].hidden = !shooter;
+      contacts[lane].hidden = !shooter;
       if (!shooter) continue;
       const [slot, pause] = laneSpec;
       const delay = Number.parseInt(shooter.style.getPropertyValue('--fire-delay'), 10) + pause;
@@ -296,6 +300,10 @@ const combatScreen = (() => {
       ray.style.setProperty('--launch', `${Math.atan2(dy - arc * 2, dx)}rad`);
       ray.style.setProperty('--fall', `${Math.atan2(dy + arc * 2, dx)}rad`);
       puffs[lane].style.cssText = ray.style.cssText;
+      const contactStyle = contacts[lane].style;
+      contactStyle.setProperty('--to-x', `${toX * 100}%`);
+      contactStyle.setProperty('--to-y', `${toY * 100}%`);
+      contactStyle.setProperty('--arrival', `${delay + flight}ms`);
       if (lane === 0) {
         // The camera carries the impact point so it can zoom on it; the blast layers inherit it.
         camera.style.setProperty('--hit-x', toX * 100 + '%');
@@ -418,12 +426,29 @@ const combatScreen = (() => {
     const result = verdict === 'victory' ? '勝利。敵部隊をすべて撃破しました。' : verdict === 'defeat' ? '敗北。味方部隊が全滅しました。'
       : outcome.enemyHP === 0 ? `${teamNames.enemy}を撃破しました。`
       : outcome.playerHP === 0 ? `${teamNames.player}が撃破されました。` : '戦闘終了。';
-    const report = scene.strikes.map((hit, index) => {
+    const summary = report.querySelector('strong');
+    summary.textContent = result.replace(/。$/, '');
+    summary.hidden = !verdict && outcome.enemyHP > 0 && outcome.playerHP > 0;
+    const notes = [];
+    const cards = scene.strikes.map((hit, index) => {
       const action = index === 0 ? '先攻' : '反撃';
       const defense = defenseMessage(hit);
-      return `${action} ${hit.damage}ダメージ${hit.critical ? '（クリティカル）' : ''}${defense ? `（${defense}）` : ''}`;
+      notes.push(`${action} ${hit.damage}ダメージ${hit.critical ? '（クリティカル）' : ''}${defense ? `（${defense}）` : ''}`);
+      const card = document.createElement('li');
+      const label = document.createElement('span');
+      const damage = document.createElement('b');
+      const detail = document.createElement('small');
+      card.dataset.side = hit.attacker;
+      label.textContent = action;
+      damage.textContent = hit.damage ? `−${hit.damage} HP` : '0 HP';
+      detail.textContent = [hit.critical ? 'クリティカル' : '', defense].filter(Boolean).join(' · ');
+      detail.hidden = !detail.textContent;
+      card.append(label, damage, detail);
+      return card;
     });
-    status.textContent = result + report.join('、') + '。';
+    report.querySelector('ul').replaceChildren(...cards);
+    report.hidden = false;
+    status.textContent = result + notes.join('、') + '。';
     delete dialog.dataset.strike;
     dialog.dataset.phase = 'result';
     const winner = outcome.enemyHP === 0 ? 'player' : outcome.playerHP === 0 ? 'enemy' : '';
@@ -436,7 +461,7 @@ const combatScreen = (() => {
       finale.hidden = false;
       music.setScene(verdict);
     } else if (autoReturn) {
-      scene.timer = portraitMode.schedule(close, 2000);
+      scene.timer = portraitMode.schedule(close, 2600);
     }
   }
 
@@ -493,6 +518,7 @@ const combatScreen = (() => {
       if (scene) return;
       scene = {map, onReturn, strikes: null, nextStrike: 0, timer: null, skipClickTime: null};
       speech.hidden = true;
+      report.hidden = true;
       clearCutIn();
       for (const [side, prefix, unit, position] of [['player', '味方', friendly, friendly], ['enemy', '敵', enemy, enemyPosition]]) {
         const terrain = map.terrainAt(position.x, position.y);
@@ -500,7 +526,8 @@ const combatScreen = (() => {
         document.getElementById('combat-' + side + '-name').textContent = teamNames[side];
         const facility = map.scenario ? map.facilityAt(position.x, position.y)?.kind : undefined;
         const fortress = (unit.type.domain ?? 'land') === 'land' && facility === 'fortress';
-        document.getElementById('combat-' + side + '-terrain').textContent = fortress ? '要塞' : terrain.name;
+        document.getElementById('combat-' + side + '-terrain').textContent =
+          fortress ? '要塞' : facility === 'platform' ? '洋上油田' : facility === 'port' ? '港' : terrain.name;
         formations[side].dataset.terrain = terrain.id;
         formations[side].toggleAttribute('data-fortress', Boolean(fortress));
         if (window.SceneArt && ['forest', 'mountain', 'marsh'].includes(terrain.id)) {

@@ -163,23 +163,31 @@ body:has(dialog[open]) .map-speech { visibility: hidden; }
 }
 #move-tile-info .tile-details { max-height: min(98px, 19dvh); overflow: auto; overscroll-behavior: contain; }
 [data-mobile-field] .orders-actions .replay { margin: 0; background: var(--gold); border-color: #92651d; font-size: 16px; }
-.map-hp { display: none; }
-[data-mobile-field] .map-hp {
-  display: block;
+.map-hp {
   position: absolute;
   z-index: 2;
   bottom: 2px;
   right: 2px;
-  min-width: 15px;
-  padding: 1px 2px;
+  min-width: 18px;
+  padding: 1px 3px 3px;
   border: 1px solid #e0f9f3;
   border-radius: 3px;
+  --meter: #8ee3df;
   background: #164b54;
   color: white;
   font: 800 11px/1 Consolas, monospace;
   pointer-events: none;
 }
-[data-mobile-field] .enemy .map-hp { background: #702e29; border-color: #ffe0c6; }
+.map-hp::after {
+  content: "";
+  position: absolute;
+  inset: auto 2px 1px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--meter) var(--health, 0%), #071922 0);
+}
+.enemy .map-hp { --meter: #fcb593; background: #702e29; border-color: #ffe0c6; }
+.map-hp[data-health="damaged"] { --meter: #ffdf84; }
+.map-hp[data-health="critical"] { --meter: #ff8d75; border-color: #ffaf9d; }
 [data-mobile-field] .tile img { width: 76%; }
 [data-mobile-field] .tile.reachable { --tile-tint: #bbffcf70; box-shadow: inset 0 0 0 2px #176750; }
 [data-mobile-field] .tile.reachable::after { width: 10px; border-color: #f6ffea; box-shadow: 0 0 2px #142e28; }
@@ -534,11 +542,10 @@ html.map-art-pending .board.art-ready .tile { --facility-image: none; }
 .board.art-ready .tile.enemy > :is(img, .map-idle) { filter: drop-shadow(0 0 1.2px #fff0e2) drop-shadow(0 2px 1px #2a0e0899); }
 .board.art-ready .tile.spent > :is(img, .map-idle) { filter: saturate(.4) brightness(.92) drop-shadow(0 2px 1px #0b1f2a80); }
 .board.art-ready .tile.spent::before { filter: saturate(.35); box-shadow: none; }
-[data-mobile-field] .board.art-ready .map-hp {
-  border-radius: 4px; background: linear-gradient(#2bb0c9, #125566); border-color: #dffbff;
+.board.art-ready .map-hp {
+  border-radius: 4px;
   box-shadow: 0 1px 2px #0009; text-shadow: 0 1px 0 #0006;
 }
-[data-mobile-field] .board.art-ready .enemy .map-hp { background: linear-gradient(#e2694a, #7a2618); border-color: #ffe4d2; }
 .board.art-ready .tile.enemy::after { background: linear-gradient(#b4432f, #6d2219); border-radius: 3px; box-shadow: 0 1px 2px #0008; }
 [data-mobile-field] .board.art-ready .tile.enemy::after { top: 2px; bottom: auto; left: 2px; right: auto; padding: 0 2px; font-size: 9px; line-height: 1.3; }
 [data-mobile-field] .board.art-ready .tile img { width: 86%; height: 86%; bottom: 8%; }
