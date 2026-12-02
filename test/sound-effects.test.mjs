@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
+import BattleMap from '../public/rules.js';
+import unitEffects from '../public/unit-combat-effects.js';
 
 const script = readFileSync(new URL('../public/combat-audio.js', import.meta.url), 'utf8');
-const combat = readFileSync(new URL('../public/combat.js', import.meta.url), 'utf8');
 const game = readFileSync(new URL('../public/game.js', import.meta.url), 'utf8');
+const units = new BattleMap('coastal').unitTypes;
 
 function load() {
   const window = {addEventListener() {}};
@@ -26,9 +28,8 @@ function check(samples, kind) {
 
 test('戦闘画面の全兵種に専用の発射・被弾・撃破音があり、割れずに鳴る', () => {
   const audio = load();
-  const units = [...combat.matchAll(/^\s{4}(\w+): \{(?:profile|slots)/gm)].map(match => match[1]);
-  assert.ok(units.length >= 20);
-  for (const unit of units) {
+  assert.equal(units.length, 21);
+  for (const {id: unit} of units) {
     check(audio.synthesize(`shot-${unit}`, 22050, 1), `shot-${unit}`);
     for (const domain of ['land', 'sea', 'air']) {
       check(audio.synthesize(`impact-${unit}:${domain}`, 22050), `impact-${unit}:${domain}`);
@@ -44,6 +45,20 @@ test('戦闘画面の全兵種に専用の発射・被弾・撃破音があり�
   assert.notDeepEqual(audio.synthesize('shot-bomber', 22050), audio.synthesize('shot-tank', 22050));
   // Repeated shots use several variations.
   assert.notDeepEqual(audio.synthesize('shot-tank', 22050, 0), audio.synthesize('shot-tank', 22050, 1));
+});
+
+test('全兵種が専用の発射間隔・閃光・被弾・撃破の組み合わせを持つ', () => {
+  assert.deepEqual(Object.keys(unitEffects.choreography).sort(), units.map(unit => unit.id).sort());
+  const attacks = new Set();
+  const bodies = new Set();
+  for (const unit of units) {
+    const {cadence, round, muzzle, color, hit, loss, size} = unitEffects.profile(unit.id);
+    assert.ok(cadence.length > 0 && cadence.length <= 6, unit.id);
+    assert.ok(cadence.every((time, index) => time >= 0 && (!index || time > cadence[index - 1])), unit.id);
+    attacks.add(JSON.stringify([cadence, round, muzzle, color]));
+    bodies.add(JSON.stringify([hit, loss, size]));
+  }
+  assert.deepEqual([attacks.size, bodies.size], [units.length, units.length]);
 });
 
 test('小型スピーカーを想定した帯域で、陸海空の着弾とレア演出の立ち上がりが埋もれない', () => {

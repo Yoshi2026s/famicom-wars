@@ -276,8 +276,8 @@ html.combat-open body > :is(.masthead, main) { visibility: hidden; }
   to { transform: none; }
 }
 @keyframes air-hit {
-  from { transform: translate(-14%, -4%) rotate(-12deg); }
-  53% { transform: translate(-5%, 6%) rotate(8deg); }
+  from { transform: translate(var(--air-slip, -14%), -4%) rotate(var(--air-hit-bank, -12deg)); }
+  53% { transform: translate(-5%, 6%) rotate(calc(var(--air-hit-bank, -12deg) * -.6)); }
   to { transform: none; }
 }
 @keyframes air-down {
@@ -285,8 +285,8 @@ html.combat-open body > :is(.masthead, main) { visibility: hidden; }
   to { opacity: 0; transform: translate(-27%, 63%) rotate(-30deg); filter: saturate(.45); }
 }
 @keyframes sea-hit {
-  from { transform: translateX(-9%) rotate(5deg); }
-  53% { transform: translateY(4%) rotate(-3deg); }
+  from { transform: translateX(var(--hull-drift, -9%)) rotate(var(--hull-roll, 5deg)); }
+  53% { transform: translateY(4%) rotate(calc(var(--hull-roll, 5deg) * -.6)); }
   to { transform: none; }
 }
 @keyframes sea-down {
@@ -298,12 +298,6 @@ html.combat-open body > :is(.masthead, main) { visibility: hidden; }
   background: radial-gradient(circle at 18% 51%, #fffbe2 20%, var(--shot) 44%, var(--shot-edge) 78%);
   clip-path: polygon(0 45%, 44% 35%, 75% 0, 72% 32%, 100% 46%, 76% 58%, 94% 91%, 45% 67%, 0 63%);
 }
-[data-phase="attack"] .formation[data-role="attacking"] .fighter::after { animation: muzzle .105s var(--fire-delay) ease-out both; }
-[data-phase="attack"] .formation[data-role="attacking"][data-profile="scout"] .fighter::after { animation: muzzle 82ms ease-out 3; }
-[data-phase="attack"] .formation[data-role="attacking"][data-profile="support"] .fighter::after {
-  animation: muzzle 120ms ease-out 2; background: radial-gradient(circle at 24% 62%, #fffbd5 20%, #ff9a65 49%, transparent 76%);
-}
-@keyframes muzzle { from { opacity: .85; transform: scale(.44); } 24% { opacity: 1; } to { opacity: 0; transform: scale(1.45); } }
 [data-attack-profile="tank"][data-phase="attack"] .combat-camera { animation: cannon-kick .31s ease-out; }
 @keyframes cannon-kick { 12% { translate: calc(var(--pan) * -5px) 2px; } 35% { translate: calc(var(--pan) * 3px) -1px; } }
 

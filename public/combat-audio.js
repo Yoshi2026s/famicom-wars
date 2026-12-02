@@ -35,6 +35,17 @@ const combatAudio = (() => {
     helicopter: 330, striker: 388, bomber: 252, patrol: 357, destroyer: 226, cruiser: 187,
     battleship: 134, submarine: 164,
   };
+  // Mechanical detail on contact and on loss. Pitch sets the scale of the
+  // body; the two textures keep similarly sized units recognizable by ear.
+  const bodyTextures = {
+    infantry: ['cloth', 'grit'], scout: ['grit', 'axle'], support: ['vent', 'spring'],
+    tank: ['track', 'track'], artillery: ['grit', 'spring'], rocket: ['ember', 'rack'],
+    antiair: ['rattle', 'rack'], helicopter: ['rotor', 'rotor'], fighter: ['air', 'wing'],
+    bomber: ['hull', 'engine'], patrol: ['foam', 'foam'], destroyer: ['spray', 'hull'],
+    battleship: ['hull', 'magazine'], antitank: ['cloth', 'tube'], heavytank: ['plate', 'turret'],
+    drone: ['electric', 'electric'], submarine: ['bubble', 'bubble'], mortar: ['grit', 'tube'],
+    samlauncher: ['electric', 'rack'], cruiser: ['rattle', 'spray'], striker: ['air', 'engine'],
+  };
   // Peak level of each cue after normalising; map and menu sounds stay below the battle.
   const levels = {shot: .73, impact: .72, defeat: .81, accent: .66, move: .34, ui: .32, jingle: .5};
 
@@ -132,6 +143,89 @@ const combatAudio = (() => {
       tone({at: at + .009, dur: dur * .8, amp: .48 * amp, f: [from, to],
         attack: dur * .14, decay: 2.1 / dur, wave: 'triangle', tremolo: 23});
     }
+
+    function bodyTexture(texture, pitch, fatal) {
+      const at = fatal ? .13 : .025;
+      switch (texture) {
+        case 'cloth':
+          noise({at, dur: .15, amp: .45, f: [2980, 860], q: .68, decay: 20});
+          break;
+        case 'grit':
+          for (const lag of [0, .038, .086]) noise({at: at + lag, dur: .055, amp: .24, f: [2450, 760], q: .8, decay: 42});
+          break;
+        case 'axle':
+          metal(at, .46, 1.21);
+          whoosh(at + .11, .37, 2850, 770, .38);
+          break;
+        case 'vent':
+          whoosh(at, .28, 2350, 1060, .36);
+          break;
+        case 'spring':
+          metal(at, .4, .65);
+          tone({at: at + .09, dur: .38, amp: .35, f: [pitch * 2.9, pitch * 1.2], wave: 'triangle', tremolo: 15, decay: 5});
+          break;
+        case 'track':
+          for (const lag of [0, .052, .125]) metal(at + lag, .31, .72 - lag);
+          break;
+        case 'plate':
+          crack(at, .45, 2260);
+          tone({at: at + .014, dur: .31, amp: .38, f: [pitch * 3.1, pitch * 2.7], decay: 11, wave: 'triangle'});
+          break;
+        case 'turret':
+          metal(at, .48, .51);
+          tone({at: at + .1, dur: .62, amp: .4, f: [pitch * 2.6, pitch * .74], drive: 1.7, decay: 4});
+          break;
+        case 'ember':
+          noise({at, dur: .25, amp: .36, f: [1720, 1140], q: 1.8, decay: 9});
+          break;
+        case 'rack':
+          for (const lag of [0, .104, .21]) crack(at + lag, .34, 2020 - lag * 2100);
+          break;
+        case 'rattle':
+          metal(at, .32, .9);
+          crack(at + .072, .25, 1900);
+          break;
+        case 'tube':
+          thud(at, .42);
+          tone({at: at + .06, dur: .27, amp: .32, f: [pitch * 3, pitch * 1.6], decay: 13, wave: 'triangle'});
+          break;
+        case 'rotor':
+          tone({at, dur: fatal ? .59 : .29, amp: .49, f: [pitch * 1.7, pitch * .6], decay: 5, wave: 'triangle', tremolo: fatal ? 14 : 25});
+          break;
+        case 'air':
+          whoosh(at, .27, 3200, 1130, .34);
+          break;
+        case 'wing':
+          metal(at, .59, 1.34);
+          whoosh(at + .11, .43, 2360, 390, .38);
+          break;
+        case 'engine':
+          turbine(at, .62, pitch * 3.2, 122, .53);
+          boom(at + .28, .56, .55);
+          break;
+        case 'foam':
+          splash(at, fatal ? 1.25 : .66, .53);
+          break;
+        case 'spray':
+          splash(at + .036, fatal ? 1.55 : .85, .65);
+          break;
+        case 'hull':
+          tone({at, dur: fatal ? .69 : .31, amp: .46, f: [pitch * 2.3, pitch * 1.1], decay: 5, drive: 1.7, tremolo: 11});
+          break;
+        case 'magazine':
+          boom(at, 1, .62);
+          boom(at + .24, 1.25, .76);
+          splash(at + .36, 1.1, .44);
+          break;
+        case 'electric':
+          for (const lag of [0, .048, .11]) tone({at: at + lag, dur: .076, amp: .28, f: [pitch * 4, pitch * 1.8], wave: 'triangle', tremolo: 41, decay: 18});
+          break;
+        case 'bubble':
+          for (const lag of [0, .075, .148, .24]) tone({at: at + lag, dur: fatal ? .32 : .13, amp: .32,
+            f: [pitch * (1.8 + lag), pitch * .73], decay: 12, tremolo: 21});
+          break;
+      }
+    }
     function notes(sequence, {wave = 'triangle', amp = .3, decay = 5, step = .09, at = 0, gap = 0, attack = .004} = {}) {
       sequence.forEach((midi, index) => {
         if (midi === null) return;
@@ -145,14 +239,14 @@ const combatAudio = (() => {
       const offset = () => rnd() * .006;
       const weapon = weapons[unit] ?? 'cannon';
       switch (weapon) {
-        case 'rifle': for (let i = 0; i < 3; i++) gun(i * (.075 + rnd() * .02) + offset(), .9 - i * .12, 1.02); break;
+        case 'rifle': for (let i = 0; i < 3; i++) gun(i * .084 + offset(), .9 - i * .12, 1.02); break;
         case 'mg': for (let i = 0; i < 6; i++) gun(i * .052 + offset(), .72 - i * .04, 1.12); break;
         case 'autocannon':
           for (let i = 0; i < 4; i++) gun(i * .087 + offset(), .9, .78);
           splash(.10, .5, .28);
           break;
         case 'flak':
-          for (let i = 0; i < 7; i++) gun(i * .046 + offset(), .7, .7);
+          for (let i = 0; i < 6; i++) gun(i * .046 + offset(), .7, .7);
           for (let i = 0; i < 4; i++) noise({at: .32 + i * .07 + rnd() * .03, dur: .09, amp: .18, f: [1400], q: 1, decay: 30});
           break;
         case 'cannon': cannon(0, 1); break;
@@ -231,6 +325,8 @@ const combatAudio = (() => {
           tone({at: .025, dur: .14, amp: .3, f: [650, 330], decay: 16, wave: 'triangle'});
           whistle(.065, .57, 2480, 460, .26);
           turbine(.07, .48, 1120, 290, .39);
+          metal(.192, .31, .58);
+          whistle(.20, .46, 2120, 395, .15);
           break;
         case 'navalGun':
           cannon(0, 1.7);
@@ -287,6 +383,7 @@ const combatAudio = (() => {
       const fatal = stage === 'defeat';
       const heavy = ['tank', 'heavytank', 'battleship', 'bomber', 'cruiser'].includes(unit) ? 1.25 : 1;
       const pitch = bodyPitch[unit] ?? 240;
+      const detail = bodyTextures[unit]?.[fatal ? 1 : 0];
       // The material gives each hit its body without taking the place of its accent.
       if (material === 'water') {
         tone({at: .018, dur: .31, amp: .36, f: [pitch * 1.9, pitch * 1.72], decay: 10});
@@ -304,6 +401,7 @@ const combatAudio = (() => {
         if (material === 'armor') { thud(0, .65); metal(.014, .83, .48 + pitch / 610); }
         if (material === 'water') { boom(0, .48, .44); splash(.026, 1, .91); }
         if (material === 'air') { metal(0, .57, 1.12 + pitch / 1800); whoosh(.014, .24, 2440, 710, .48); }
+        bodyTexture(detail, pitch, false);
         return finish('impact', material === 'water' ? .11 : .055);
       }
       if (material === 'foot') { boom(0, .8, .85); thud(.02, .5); }
@@ -315,6 +413,7 @@ const combatAudio = (() => {
         boom(.23, .94);
         boom(.4, .49, .33);
       }
+      bodyTexture(detail, pitch, true);
       return finish('defeat', material === 'water' ? .16 : .11);
     }
 
@@ -686,5 +785,5 @@ const combatAudio = (() => {
     if (document.hidden) stop();
   });
   syncButtons();
-  return {play, cue, playTurn, playMove, prepare, stop, synthesize};
+  return {get enabled() { return enabled; }, play, cue, playTurn, playMove, prepare, stop, synthesize};
 })();
