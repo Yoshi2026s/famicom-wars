@@ -54,7 +54,7 @@ const generatedStartingFunds = 10000;
 // Facility repairs cost a tenth of the unit's price for every HP restored.
 const repairCostPerHP = (type, facility) => Math.ceil(type.cost / (facility?.kind === 'depot' ? 20 : 10));
 // Income per owned facility on the coastal maps (headquarters adds a flat 1000).
-const siteIncome = Object.freeze({city: 1000, oilfield: 2000, depot: 500, fortress: 500});
+const siteIncome = Object.freeze({city: 1000, oilfield: 2000, platform: 2000, depot: 500, fortress: 500});
 // Foot soldiers (infantry and anti-tank troops) can capture facilities and climb mountains.
 // Terrain cover removes at most half of a hit, so weak units can still dislodge troops on ruins or mountains.
 const coveredHit = (full, cover, armor = 0) => {
@@ -143,7 +143,7 @@ const coastalTypes = new Map([
   {id: 'striker', name: '攻撃機', domain: air, movement: 7, minRange: 1, maxRange: 1, cost: 7000, firepower: 5, targets: [land, sea],
     bonus: {tank: 1, heavytank: 1, artillery: 1, rocket: 1, samlauncher: 1}, trait: '足の速い対地攻撃機。車両に強く、空戦はできない'},
   {id: 'bomber', name: '爆撃機', domain: air, movement: 6, minRange: 1, maxRange: 1, cost: 9500, firepower: 7, targets: [land, sea], trait: '地上・艦船に大ダメージ。空戦はできない'},
-  {id: 'patrol', name: '哨戒艇', domain: sea, movement: 6, minRange: 1, maxRange: 1, cost: 4000, firepower: 3, targets: [land, sea], bonus: {sea: 1}, antisub: true, trait: '低価格で足の速い小型艦。潜水艦も攻撃できる'},
+  {id: 'patrol', name: '哨戒艇', domain: sea, movement: 6, minRange: 1, maxRange: 1, cost: 4000, firepower: 3, targets: [land, sea], bonus: {sea: 1}, antisub: true, trait: '洋上油田を占領できる小型艦。潜水艦も攻撃できる'},
   {id: 'destroyer', name: '駆逐艦', domain: sea, movement: 5, minRange: 1, maxRange: 2, cost: 6500, firepower: 4, targets: [land, sea, air], bonus: {air: 1, patrol: 1, submarine: 2}, antisub: true, trait: '射程1〜2。航空部隊も攻撃でき、潜水艦に強い'},
   {id: 'submarine', name: '潜水艦', domain: sea, movement: 5, minRange: 1, maxRange: 1, cost: 8000, firepower: 6, targets: [sea], submerged: true, antisub: true,
     bonus: {battleship: 2}, trait: '艦船だけを魚雷で攻撃。哨戒艇・駆逐艦・巡洋艦・潜水艦にしか攻撃されない'},
@@ -151,7 +151,8 @@ const coastalTypes = new Map([
     bonus: {air: 2}, antisub: true, trait: '射程1〜3。航空部隊に強く、潜水艦も攻撃できる'},
   {id: 'battleship', name: '戦艦', domain: sea, movement: 5, minRange: 2, maxRange: 5, cost: 10500, firepower: 7, targets: [land, sea], stationary: true, trait: '射程2〜5の艦砲。移動したターンは攻撃できない'},
 ].map(type => [type.id, Object.freeze({domain: land, ...type})]));
-const facilityNames = {headquarters: '本拠地', city: '都市', factory: '工場', airfield: '飛行場', port: '港', oilfield: '油田', depot: '補給所', fortress: '要塞', hospital: '野戦病院'};
+const facilityNames = {headquarters: '本拠地', city: '都市', factory: '工場', airfield: '飛行場', port: '港', oilfield: '油田',
+  platform: '洋上油田', depot: '補給所', fortress: '要塞', hospital: '野戦病院'};
 const fleetLimit = 24;
 const directions = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 
@@ -505,13 +506,17 @@ class BattleMap {
     return unit;
   }
 
-  // Returns the capture in progress on a site, or null once its infantry has left or been destroyed.
+  canCaptureSite(type, site, side = 'friendly') {
+    return Boolean(site && site.owner !== side && (site.kind === 'platform' ? type.id === 'patrol' : canCapture(type)));
+  }
+
+  // Returns the capture in progress while an eligible unit still occupies the site.
   captureProgress(site) {
     const capture = site?.capture;
     if (!capture) return null;
     const units = capture.side === 'friendly' ? this.friendlyUnits : this.enemyUnits;
     const holder = units.find(unit => unit.name === capture.unit && unit.hp > 0 && unit.x === site.x && unit.y === site.y);
-    return holder && site.owner !== capture.side ? capture : null;
+    return holder && this.canCaptureSite(holder.type, site, capture.side) ? capture : null;
   }
 
   #clearStaleCaptures() {
@@ -522,9 +527,8 @@ class BattleMap {
 
   #advanceCapture(unit, side) {
     this.#clearStaleCaptures();
-    if (!canCapture(unit.type) || unit.hp <= 0) return null;
     const site = this.facilityAt(unit.x, unit.y);
-    if (!site || site.owner === side) return null;
+    if (!unit.hp || !this.canCaptureSite(unit.type, site, side)) return null;
     const current = site.capture?.side === side && site.capture.unit === unit.name ? site.capture.points : capturePoints;
     const points = Math.max(0, current - unit.hp);
     if (points > 0) {
@@ -539,10 +543,10 @@ class BattleMap {
 
   get canCaptureHere() {
     const unit = this.activeUnit;
-    if (!this.scenario || this.enemyTurn || this.result || !canCapture(unit.type) || !unit.hp
+    if (!this.scenario || this.enemyTurn || this.result || !unit.hp
       || unit.readyTurn > this.turn || unit.moved || unit.attacked) return false;
     const site = this.facilityAt(unit.x, unit.y);
-    return Boolean(site && site.owner !== 'friendly');
+    return this.canCaptureSite(unit.type, site);
   }
 
   captureHere() {
@@ -791,7 +795,7 @@ class BattleMap {
   }
 
   facilityRecovery(site, type) {
-    if (!site || site.kind === 'oilfield') return 0;
+    if (!site || site.kind === 'oilfield' || site.kind === 'platform') return 0;
     // Supply depots repair every kind of unit, at half price.
     if (site.kind === 'depot') return facilityRecovery;
     if (type.domain === air && site.kind !== 'airfield') return 0;
@@ -904,6 +908,7 @@ class BattleMap {
     const numbers = id => units.filter(unit => unit.type.id === id).length;
     const opposing = domain => foes.filter(unit => unit.type.domain === domain).length;
     const coastDistance = new Map(foes.map(foe => [foe, this.#distanceToSea(foe)]));
+    const offshore = numbers('patrol') ? [] : this.sites.filter(site => site.kind === 'platform' && site.owner !== 'enemy');
     const savings = this.funds.enemy + this.incomeFor('enemy');
     let best = null;
     let bestScore = -Infinity;
@@ -913,7 +918,8 @@ class BattleMap {
       for (const type of this.productionChoices(factory)) {
         const reachable = foes.filter(foe => type.targets.includes(foe.type.domain)
           && (type.domain !== sea || coastDistance.get(foe) <= type.maxRange));
-        if (!reachable.length) continue;
+        const claims = type.id === 'patrol' ? offshore : [];
+        if (!reachable.length && !claims.length) continue;
         let score = type.firepower * 2 - type.cost / 2000 - 5 * numbers(type.id);
         if (type.id === 'infantry' && numbers(type.id) < 2) score += 12;
         // Keep enough capturers to hold sites, and don't fill the fleet with ships the player can't see.
@@ -924,7 +930,8 @@ class BattleMap {
         // Air-only interceptors are wasted beyond one per aircraft the player fields.
         if (type.targets.every(domain => domain === air) && units.filter(unit => unit.type.targets.every(domain => domain === air)).length >= opposing(air)) continue;
         if (type.domain === sea && opposing(sea)) score += 3;
-        const nearest = Math.min(...reachable.map(foe => distanceBetween(factory, foe)));
+        if (claims.length) score += 12;
+        const nearest = Math.min(...[...reachable, ...claims].map(goal => distanceBetween(factory, goal)));
         score -= nearest / (type.movement + type.maxRange);
         if (type.cost > this.funds.enemy) {
           if (units.length >= 8 && type.cost >= 6500 && type.cost <= savings) reserveScore = Math.max(reserveScore, score);
@@ -1051,8 +1058,8 @@ class BattleMap {
     }
     const capturable = position => {
       const site = this.facilityAt(position.x, position.y);
-      if (!canCapture(type) || !site || site.owner === 'enemy') return 0;
-      return site.kind === 'headquarters' ? 24 : site.kind === 'city' ? 13 : 10;
+      if (!this.canCaptureSite(type, site, 'enemy')) return 0;
+      return site.kind === 'headquarters' ? 24 : site.kind === 'platform' ? 18 : site.kind === 'city' ? 13 : 10;
     };
     const objectives = living.filter(unit => type.targets.includes(unit.type.domain));
     let approach = null;
