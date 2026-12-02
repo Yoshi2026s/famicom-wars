@@ -1,6 +1,6 @@
 # 戦闘背景の素材
 
-組み込みの画像生成で制作した原画を保存しています。艦艇を含む戦闘は `bay.png`、港にいる艦艇が参加する場合は `harbor.png`、航空部隊同士は `clouds.png` を使います。地上部隊が参加する戦闘は、廃墟・雪原・山や丘陵・湿地・森や密林の順に当てはまる背景を選びます。その他の地形は `valley.png` を使います。
+組み込みの画像生成で制作した原画を保存しています。艦艇を含む戦闘は `bay.png`、洋上油田での戦闘は `platform.png`、港での戦闘は `harbor.png`、航空部隊同士は `clouds.png` を使います。地上部隊が参加する戦闘は、廃墟・雪原・山や丘陵・湿地・森や密林の順に当てはまる背景を選びます。その他の地形は `valley.png` を使います。
 
 Python と Pillow がある環境で、リポジトリ直下から次のコードを実行すると配信用の WebP を再生成できます。
 
@@ -9,12 +9,24 @@ from pathlib import Path
 from PIL import Image
 
 for source in Path("art/battle").glob("*.png"):
+    if source.stem == "platform":
+        continue
     with Image.open(source) as image:
         scene = image.convert("RGB").resize((1152, 768), Image.Resampling.LANCZOS)
         scene.save(f"public/assets/battle-{source.stem}.webp", quality=82, method=6)
 ```
 
+`battle-platform.webp` は Node.js 24 と Sharp 0.35.6 を使い、リポジトリのルートで再生成できます。
+
+```sh
+node -e "require('sharp')('art/battle/platform.png').resize(1152,768,{kernel:'lanczos3'}).webp({quality:82,effort:6}).toFile('public/assets/battle-platform.webp')"
+```
+
 ## 生成プロンプト
+
+### platform.png
+
+Use case: stylized-concept. Original landscape 3:2 environment matte painting for a tactical indie videogame battle at a fictional offshore oil platform. Dark steel offshore rig on four legs and one service crane far back on the left third, a receding breakwater of tiny dark islets to the right, last warm evening light under high slate clouds. Horizon at 35% from top, broad lower 60% entirely empty flat deep teal-blue water, gentle horizontal ripples and faint cool reflections, compressed contrast in the foreground so miniature fleet sprites and visual effects added in the game remain legible. Realistic hand-painted cinematic background, restrained amber deck lights and natural weather haze, clear depth, composition reads when center-cropped on mobile. No ships, aircraft, people, weapons, combat, explosions, smoke plumes, text, UI, logos, watermark, photo frame or borders.
 
 ### snow.png
 

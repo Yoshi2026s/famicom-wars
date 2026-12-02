@@ -803,14 +803,21 @@ function render() {
     button.toggleAttribute('data-static-unit', Boolean(unit && !motion));
     if (unit) {
       showImage(image, unitImage(unit.type, Boolean(enemy)));
+      const domain = unit.type.domain ?? 'land';
+      if (button.dataset.unitDomain !== domain) button.dataset.unitDomain = domain;
       const {id} = unit.type;
       if (motion && idleSprite.dataset.unit !== id) {
         idleSprite.dataset.unit = id;
         idleSprite.style.setProperty('--atlas-row', motion.row);
       }
     }
-    setHidden(hpBadge, !mobileField || image.hidden);
-    if (!hpBadge.hidden) hpBadge.textContent = (enemy ?? friendly).hp;
+    setHidden(hpBadge, !unit || (!mobileField && unit.hp === game.maxHP));
+    if (!hpBadge.hidden && hpBadge.textContent !== String(unit.hp)) {
+      const ratio = unit.hp / game.maxHP;
+      hpBadge.textContent = unit.hp;
+      hpBadge.style.setProperty('--health', `${ratio * 100}%`);
+      hpBadge.dataset.health = ratio <= .3 ? 'critical' : ratio <= .6 ? 'damaged' : 'ready';
+    }
     setHidden(actionBadge, !actionInfo?.marker);
     if (!actionBadge.hidden) {
       actionBadge.dataset.action = action;
@@ -1102,6 +1109,7 @@ function jumpToFieldLocation({x, y}) {
   const tile = cells[y * game.width + x].button;
   if (!actionDialog.open) tile.focus({preventScroll: true});
   revealTile(tile, true);
+  flashMapTile({x, y}, 'locate');
 }
 
 // Only the previous and the new tab stop change, instead of rewriting every tile.
@@ -1285,7 +1293,10 @@ function drawMapRoute(previous, path, side) {
       neighbor.x > point.x ? 'east' : neighbor.x < point.x ? 'west' : neighbor.y > point.y ? 'south' : 'north');
     marker.dataset.links = directions.join(' ');
     tile.classList.add(`${side}-route`);
-    if (index === path.length - 1) tile.classList.add(`${side}-destination`);
+    if (index === path.length - 1) {
+      tile.classList.add(`${side}-destination`);
+      if (directions[0]) marker.dataset.entry = directions[0];
+    }
     tile.prepend(marker);
     return tile;
   });

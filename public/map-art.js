@@ -108,21 +108,25 @@
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(mid, 0, 0, grid.width * T, grid.height * T);
     ctx.restore();
-    // Wave crests and sparkles.
+    // Staggered swells, with a shaded trough on the far side of each directional crest.
     grid.ids.forEach((row, y) => row.forEach((id, x) => {
       if (!waterIds.has(id)) return;
       const r = seeded(x, y, 3);
       const count = id === 'shoal' ? 3 : 4;
       for (let i = 0; i < count; i++) {
         const cx = (x + .12 + r() * .76) * T, cy = (y + .15 + r() * .7) * T;
-        const w = T * (.12 + r() * .14);
-        ctx.strokeStyle = id === 'shoal' ? 'rgba(235,255,246,.48)' : 'rgba(190,236,255,.25)';
+        const w = T * (.10 + r() * .16);
+        ctx.strokeStyle = 'rgba(7,46,71,.21)';
         ctx.lineWidth = Math.max(1, T * .023);
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(cx - w, cy);
-        ctx.quadraticCurveTo(cx - w / 2, cy - w * .45, cx, cy);
-        ctx.quadraticCurveTo(cx + w / 2, cy - w * .45, cx + w, cy);
+        ctx.moveTo(cx - w, cy + w * .18);
+        ctx.bezierCurveTo(cx - w * .46, cy - w * .11, cx + w * .46, cy + w * .26, cx + w, cy + w * .06);
+        ctx.stroke();
+        ctx.strokeStyle = id === 'shoal' ? 'rgba(235,255,246,.46)' : 'rgba(190,236,255,.31)';
+        ctx.beginPath();
+        ctx.moveTo(cx - w * .85, cy);
+        ctx.bezierCurveTo(cx - w * .46, cy - w * .25, cx + w * .46, cy + w * .11, cx + w * .9, cy - w * .08);
         ctx.stroke();
       }
       if (id === 'shoal') {
@@ -1146,7 +1150,7 @@
   function askWorker(message, done, fallback) {
     if (!workerBroken && !worker) {
       try {
-        worker = new Worker('./map-worker.js?v=naval-objectives');
+        worker = new Worker('./map-worker.js?v=engagement');
         worker.onmessage = event => {
           const request = waiting.get(event.data?.id);
           if (!request) return;

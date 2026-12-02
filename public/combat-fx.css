@@ -229,16 +229,16 @@
 #combat-screen[data-critical][data-phase="impact"] :is(.combat-impact, .combat-smoke, .combat-sparks, .combat-wreck,
   .combat-blast, .combat-ring, .combat-debris i, .formation[data-role="defending"] .fighter) { animation-delay: 140ms; }
 
-/* Flash centred on the blast: a critical flashes twice, a kill whites out. */
+/* Keep the flash near the impact so the field and damage number remain visible. */
 .combat-flash {
-  background: radial-gradient(circle at var(--glow-x, 70%) var(--glow-y, 55%), #fffdf4, #fff6dc 28%, #ffe2a8d9 60%, #ffcf8aa6);
+  background: radial-gradient(ellipse at var(--glow-x, 70%) var(--glow-y, 55%), #fffdf4 0%, #ffd185a8 18%, transparent 58%);
 }
 [data-attack-profile="tank"][data-phase="attack"] .combat-flash { animation: fire-flash .14s var(--flare-delay, 0ms) ease-out both; }
 [data-phase="impact"][data-critical] .combat-flash { animation: critical-flash .44s linear both; }
 [data-phase="impact"][data-lethal="true"] .combat-flash { animation: lethal-flash .75s ease-out both; }
 @keyframes fire-flash { from { opacity: .16; } to { opacity: 0; } }
 @keyframes critical-flash { from { opacity: .36; } to { opacity: 0; } }
-@keyframes lethal-flash { 0% { opacity: .82; } 14% { opacity: .7; } 40% { opacity: .3; } to { opacity: 0; } }
+@keyframes lethal-flash { 0% { opacity: .66; } 14% { opacity: .42; } 40% { opacity: .18; } to { opacity: 0; } }
 
 /* ---- Explosions on the ground: twin fireball lobes, ground-hugging dust, a smoke column on a kill ---- */
 .combat-blast::before, .combat-blast::after {

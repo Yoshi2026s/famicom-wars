@@ -1,0 +1,151 @@
+/* Keep the formations and damage readout bright while the corners frame the scene. */
+.combat-field::after {
+  background: linear-gradient(#0a1d2d3b, transparent 18% 86%, #07172154);
+}
+.unit-art .fighter {
+  filter: drop-shadow(0 1px 1px #0b1c29ee) drop-shadow(0 4px 3px #071019b0);
+}
+.formation.ally .fighter { --rim: #8de5ef88; }
+.formation.foe .fighter { --rim: #ffac8188; }
+[data-phase="aim"] .formation[data-role="attacking"] .fighter {
+  filter: drop-shadow(0 0 2px var(--rim)) drop-shadow(0 4px 3px #071019c0);
+}
+.unit-art [data-panorama="platform"] .combat-backdrop img.is-ready {
+  object-position: 18% 43%;
+  filter: saturate(.99) brightness(.99);
+}
+@media (max-width: 550px) {
+  .unit-art [data-panorama="platform"] .combat-backdrop img.is-ready { object-position: 11% 43%; }
+}
+
+.combat-versus {
+  column-gap: clamp(4px, 2vw, 22px);
+  background: linear-gradient(90deg, #102b38d6, #07131d60 46% 54%, #351e24d6);
+}
+.combat-versus::before { display: none; }
+.versus-card {
+  --plate: #72dce9;
+  position: relative;
+  min-height: clamp(90px, 26dvh, 240px);
+  padding: 5px;
+  place-content: end stretch;
+  border-block: 1px solid #bedee270;
+  background: linear-gradient(0deg, #102938e0, #113d4e42 55%, #173d4a0c);
+}
+.versus-card:last-child {
+  --plate: #ffa68d;
+  background: linear-gradient(0deg, #45262de0, #7b463e42 55%, #552a360c);
+}
+.versus-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--plate), transparent);
+}
+.versus-card img {
+  width: min(100%, 270px);
+  height: clamp(40px, 16dvh, 148px);
+  filter: drop-shadow(0 8px 6px #040b10e8) drop-shadow(0 0 6px var(--plate));
+}
+.combat-versus .versus-card b {
+  padding: 7px 2px 4px;
+  line-height: 1.2;
+  background: none;
+  clip-path: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.combat-versus .versus-card b::after { color: var(--plate); letter-spacing: 0; }
+.combat-versus > span {
+  color: #fff0cc;
+  text-shadow: 0 2px #3e2d27, 0 0 20px #ffcb8285;
+}
+.combat-stage { background: linear-gradient(105deg, #142a37, #1a313ed9); }
+[data-strike="counter"] .combat-stage { background: linear-gradient(105deg, #342633, #172b3b); }
+[data-phase="attack"] .combat-stage {
+  box-shadow: 0 2px 14px #071017bd, inset 0 -2px var(--stage-ink);
+}
+
+.combat-contacts {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+.combat-contacts i {
+  --contact-light: #ffe2a6;
+  position: absolute;
+  inset: var(--to-y, 50%) auto auto var(--to-x, 50%);
+  width: clamp(12px, 4.5%, 33px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border: 1px solid var(--contact-light);
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff8d1 0 11%, var(--contact-light) 26%, transparent 68%);
+  opacity: 0;
+}
+[data-defense-domain="sea"] .combat-contacts i {
+  --contact-light: #a4eaf6;
+  aspect-ratio: 2.25;
+}
+[data-defense-domain="air"] .combat-contacts i { --contact-light: #ffc09e; }
+@media (prefers-reduced-motion: no-preference) {
+  :is([data-phase="attack"], [data-phase="impact"]) .combat-contacts i {
+    animation: round-contact .29s var(--arrival, 0ms) ease-out both;
+  }
+  html.timers-held .combat-contacts i { animation-play-state: paused; }
+}
+@keyframes round-contact {
+  0% { opacity: .9; scale: .45; }
+  24% { opacity: .78; }
+  100% { opacity: 0; scale: 2.15; }
+}
+
+.combat-readout { flex: 1; min-width: 0; }
+[data-phase="result"] #combat-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.combat-report { display: grid; gap: 5px; }
+.combat-report > strong {
+  color: #fff2d9;
+  font-size: clamp(14px, 3.8vw, 18px);
+  line-height: 1.3;
+}
+.combat-report ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.combat-report li {
+  --stripe: #8de5ed;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 5px;
+  margin: 0;
+  padding: 3px 6px;
+  border: 1px solid #52676f;
+  border-inline-start: 2px solid var(--stripe);
+  border-radius: 4px;
+  background: #132732;
+  color: #e2eeee;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.combat-report li[data-side="enemy"] { --stripe: #ffc0a5; }
+.combat-report li b { color: var(--stripe); font: 800 13px/1.2 Consolas, monospace; }
+.combat-report li small { color: #eddfba; font-size: 11px; }
+#combat-screen[data-phase="result"] #combat-advance { min-width: min(100%, 155px); }
+@media (max-height: 480px) {
+  .combat-report { gap: 3px; }
+  .combat-report li { padding-block: 2px; }
+}

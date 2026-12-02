@@ -11,9 +11,10 @@
     <link rel="manifest" href="./manifest.webmanifest">
     <link rel="stylesheet" href="./style.css?v=naval-objectives">
     <link rel="stylesheet" href="./combat.css?v=cinema-resonance">
-    <link rel="stylesheet" href="./combat-fx.css?v=cinema-resonance">
-    <link rel="stylesheet" href="./battlefield.css?v=naval-objectives">
-    <link rel="stylesheet" href="./presentation.css?v=strait">
+    <link rel="stylesheet" href="./combat-fx.css?v=engagement">
+    <link rel="stylesheet" href="./battlefield.css?v=engagement">
+    <link rel="stylesheet" href="./presentation.css?v=engagement">
+    <link rel="stylesheet" href="./combat-cinematic.css?v=engagement">
     <script defer src="./coastal-scenario.js?v=coastal"></script>
     <script defer src="./map-generator.js?v=naval-objectives"></script>
     <script defer src="./rules.js?v=naval-objectives"></script>
@@ -23,10 +24,10 @@
     <script defer src="./orientation.js?v=fx1"></script>
     <script defer src="./unit-art.js?v=cinema-resonance"></script>
     <script defer src="./scene-art.js?v=content2"></script>
-    <script defer src="./combat.js?v=strait"></script>
-    <script defer src="./map-art.js?v=naval-objectives"></script>
+    <script defer src="./combat.js?v=engagement"></script>
+    <script defer src="./map-art.js?v=engagement"></script>
     <script defer src="./map-dialogue.js?v=1"></script>
-    <script defer src="./game.js?v=naval-objectives"></script>
+    <script defer src="./game.js?v=engagement"></script>
   </head>
   <body>
     <header class="masthead">
@@ -349,6 +350,7 @@
             <div class="formation ally"></div><div class="formation foe"></div>
             <i class="combat-lock"></i>
             <div class="combat-volley"><i></i><i></i><i></i><b></b><b></b><b></b></div>
+            <div class="combat-contacts"><i></i><i></i><i></i></div>
             <i class="combat-launch-wake"></i>
             <div class="combat-hit">
               <i class="combat-impact"></i><i class="combat-smoke"></i><i class="combat-sparks"></i><i class="combat-wreck"></i>
@@ -384,7 +386,13 @@
           </div>
         </div>
         <div class="combat-controls">
-          <p id="combat-status" role="status" aria-atomic="true"></p>
+          <div class="combat-readout">
+            <p id="combat-status" role="status" aria-atomic="true"></p>
+            <div class="combat-report" aria-hidden="true" hidden>
+              <strong></strong>
+              <ul></ul>
+            </div>
+          </div>
           <button type="button" id="combat-advance" class="end">演出をスキップ</button>
         </div>
       </div>
