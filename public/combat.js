@@ -20,6 +20,7 @@ const combatScreen = (() => {
   const rays = volley.getElementsByTagName('i');
   const puffs = volley.getElementsByTagName('b');
   const impactEffects = camera.querySelector('.combat-hit');
+  const targetLock = camera.querySelector('.combat-lock');
   const formations = {player: camera.querySelector('.ally'), enemy: camera.querySelector('.foe')};
   const versus = dialog.querySelector('.combat-versus');
   // Machines (vehicles, aircraft and ships) stand in up to three staggered ranks, one per HP; the first
@@ -231,6 +232,13 @@ const combatScreen = (() => {
     removeRetreatingFighters();
     clearCutIn();
     stageAttack(attacker);
+    if (!motion.matches) {
+      const target = formations[attacker === 'player' ? 'enemy' : 'player'].firstElementChild.getBoundingClientRect();
+      const view = camera.getBoundingClientRect();
+      targetLock.style.left = (target.left + target.width / 2 - view.left) / view.width * 100 + '%';
+      targetLock.style.top = (target.top + target.height * .52 - view.top) / view.height * 100 + '%';
+      targetLock.style.setProperty('--lock-width', `${Math.max(34, Math.round(target.width * .85))}px`);
+    }
     dialog.dataset.phase = 'aim';
     const first = scene.nextStrike === 0;
     dialog.dataset.strike = first ? 'first' : 'counter';
@@ -537,10 +545,15 @@ const combatScreen = (() => {
         formation.dataset.unit = sprite;
       }
       showPanorama();
-      versus.querySelector('.versus-ally').textContent = teamNames.player;
-      versus.querySelector('.versus-foe').textContent = teamNames.enemy;
-      for (const [side, selector, hp] of [['player', '.versus-ally', friendly.hp], ['enemy', '.versus-foe', enemy.hp]]) {
-        versus.querySelector(selector).dataset.detail = `HP ${hp}/${map.maxHP}${side === attacker ? ' · 先攻' : ''}`;
+      for (const [side, selector, unit] of [['player', '.versus-ally', friendly], ['enemy', '.versus-foe', enemy]]) {
+        const name = versus.querySelector(selector);
+        name.textContent = teamNames[side];
+        name.dataset.detail = `HP ${unit.hp}/${map.maxHP}${side === attacker ? ' · 先攻' : ''}`;
+        const image = name.previousElementSibling;
+        const team = side === 'enemy' ? 'enemy' : 'friendly';
+        const sprite = side === 'enemy' && unit.type.id !== 'support' ? `enemy-${unit.type.id}`
+          : side === 'player' && unit.type.id === 'support' ? 'friendly-support' : unit.type.id;
+        if (!motion.matches) image.src = window.UnitArt?.icon(unit.type.id, team) ?? `./assets/${sprite}.png?v=unit-combat`;
       }
       scene.startHP = {player: friendly.hp, enemy: enemy.hp};
       document.getElementById('combat-turn').textContent = `ターン ${map.turn} · ${attacker === 'enemy' ? '敵の手番' : '味方の手番'}`;

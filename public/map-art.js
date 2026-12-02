@@ -75,10 +75,10 @@
     const depth = waterDepth(grid);
     const hasLand = depth.some(row => row.some(d => d === 0));
     const colorOf = (id, d) => {
-      if (id === 'shoal') return [86, 206, 196];
-      if (id === 'reef') return [58, 150, 164];
-      if (!waterIds.has(id)) return [100, 206, 196];
-      const deep = [[64, 196, 196], [44, 156, 186], [34, 120, 168], [27, 92, 146], [22, 74, 126]];
+      if (id === 'shoal') return [91, 197, 178];
+      if (id === 'reef') return [53, 141, 155];
+      if (!waterIds.has(id)) return [106, 196, 170];
+      const deep = [[64, 181, 177], [43, 150, 168], [29, 115, 148], [22, 87, 123], [21, 62, 100]];
       return deep[Math.min(deep.length - 1, hasLand ? d : 3)];
     };
     const tileColor = grid.ids.map((row, y) => row.map((id, x) => colorOf(id, depth[y][x])));
@@ -94,9 +94,10 @@
         const fx = (px + .5) / K - .5, x0 = Math.floor(fx), tx = smooth(fx - x0);
         const a = sample(x0, y0), b = sample(x0 + 1, y0), c = sample(x0, y0 + 1), d = sample(x0 + 1, y0 + 1);
         const at = (py * mid.width + px) * 4;
+        const current = Math.sin(fy * 2.1 + Math.sin(fx * .61) * .7) * 2.8;
         for (let i = 0; i < 3; i++) {
           const top = a[i] + (b[i] - a[i]) * tx, bottom = c[i] + (d[i] - c[i]) * tx;
-          pixels.data[at + i] = top + (bottom - top) * ty;
+          pixels.data[at + i] = top + (bottom - top) * ty + current;
         }
         pixels.data[at + 3] = 255;
       }
@@ -115,8 +116,8 @@
       for (let i = 0; i < count; i++) {
         const cx = (x + .12 + r() * .76) * T, cy = (y + .15 + r() * .7) * T;
         const w = T * (.12 + r() * .14);
-        ctx.strokeStyle = id === 'shoal' ? 'rgba(235,255,246,.55)' : 'rgba(190,236,255,.42)';
-        ctx.lineWidth = Math.max(1, T * .028);
+        ctx.strokeStyle = id === 'shoal' ? 'rgba(235,255,246,.48)' : 'rgba(190,236,255,.25)';
+        ctx.lineWidth = Math.max(1, T * .023);
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(cx - w, cy);
@@ -170,7 +171,7 @@
         if (layer.color) {
           ctx.fillStyle = layer.color;
         } else {
-          ctx.fillStyle = '#88bb62';
+          ctx.fillStyle = '#89a661';
         }
         roundedTile(ctx, box[0], box[1], box[2], box[3], radii);
         ctx.fill();
@@ -182,7 +183,7 @@
       const r = seeded(x, y, 2);
       const cx = (x + r()) * T, cy = (y + r()) * T, radius = T * (.5 + r() * .4);
       const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-      g.addColorStop(0, r() < .5 ? 'rgba(178,212,110,.4)' : 'rgba(70,134,66,.28)');
+      g.addColorStop(0, r() < .5 ? 'rgba(197,211,127,.42)' : 'rgba(62,103,66,.35)');
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.fill();
@@ -194,8 +195,8 @@
     ctx.lineCap = 'round';
     for (let i = 0; i < 14; i++) {
       const gx = (x + .15 + r() * .7) * T, gy = (y + .18 + r() * .7) * T, h = T * (.05 + r() * .05);
-      ctx.strokeStyle = r() < .5 ? 'rgba(62,116,52,.55)' : 'rgba(180,220,120,.6)';
-      ctx.lineWidth = Math.max(1, T * .02);
+      ctx.strokeStyle = r() < .5 ? 'rgba(56,91,44,.5)' : 'rgba(193,216,131,.52)';
+      ctx.lineWidth = Math.max(.8, T * .016);
       ctx.beginPath();
       ctx.moveTo(gx, gy);
       ctx.lineTo(gx - h * .35, gy - h);
@@ -204,7 +205,7 @@
       ctx.stroke();
     }
     if (r() < .35) {
-      const colors = ['#fff3b0', '#ffd0e0', '#ffffff', '#ffe27a'];
+      const colors = ['#e6db9b', '#d3bb9d', '#e2dfba', '#dec980'];
       for (let i = 0; i < 3; i++) {
         ctx.fillStyle = colors[Math.floor(r() * colors.length)];
         ctx.beginPath();
@@ -675,7 +676,7 @@
       tiers.forEach(([top, half], i) => {
         const yTop = by - s * (top + .25), yBase = by - s * (.18 + i * .2);
         const g = ctx.createLinearGradient(cx - s * half, 0, cx + s * half, 0);
-        g.addColorStop(0, '#3f8a4a'); g.addColorStop(.45, '#2f7440'); g.addColorStop(1, '#1d5233');
+        g.addColorStop(0, '#3f7750'); g.addColorStop(.45, '#2f643f'); g.addColorStop(1, '#204536');
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.moveTo(cx, yTop); ctx.lineTo(cx + s * half, yBase); ctx.lineTo(cx - s * half, yBase); ctx.closePath(); ctx.fill();
         ctx.fillStyle = 'rgba(170,220,130,.35)';
@@ -684,7 +685,7 @@
     } else {
       const cy = by - s * .58, rad = s * .4;
       const g = ctx.createRadialGradient(cx - rad * .4, cy - rad * .45, rad * .1, cx, cy, rad * 1.1);
-      g.addColorStop(0, '#9fd46a'); g.addColorStop(.5, '#4f9a45'); g.addColorStop(1, '#2a6236');
+      g.addColorStop(0, '#a5bf74'); g.addColorStop(.5, '#598049'); g.addColorStop(1, '#2a5539');
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(cx - rad * .35, cy + rad * .15, rad * .62, 0, Math.PI * 2);
@@ -768,10 +769,11 @@
       }));
       tall.sort((a, b) => a.y - b.y).forEach(item => item.draw());
     }, () => {
-      // A soft light from the upper left.
+      // Set a consistent dawn light across terrain and water after the local shading.
       const light = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
-      light.addColorStop(0, 'rgba(255,246,210,.10)');
-      light.addColorStop(1, 'rgba(20,30,60,.10)');
+      light.addColorStop(0, 'rgba(255,230,176,.15)');
+      light.addColorStop(.42, 'rgba(255,240,208,0)');
+      light.addColorStop(1, 'rgba(10,35,72,.17)');
       ctx.fillStyle = light;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }];
@@ -1122,7 +1124,7 @@
   function askWorker(message, done, fallback) {
     if (!workerBroken && !worker) {
       try {
-        worker = new Worker('./map-worker.js?v=content2');
+        worker = new Worker('./map-worker.js?v=strait');
         worker.onmessage = event => {
           const request = waiting.get(event.data?.id);
           if (!request) return;
@@ -1186,6 +1188,10 @@
   // A 2D canvas this large is handed to the compositor again on every animation frame (about
   // 20 ms a frame on a slow phone while the map idles); a bitmaprenderer canvas is not.
   function showTerrain(board, canvas, source) {
+    const finish = () => {
+      canvas.classList.add('painted');
+      board.classList.add('terrain-painted');
+    };
     canvas.width = source.width;
     canvas.height = source.height;
     const bitmap = typeof ImageBitmap === 'function' && source instanceof ImageBitmap;
@@ -1197,9 +1203,13 @@
       source.close?.();
     } else {
       // This canvas already shows a transferred bitmap, so a main-thread repaint is transferred too.
-      createImageBitmap(source).then(image => canvas.getContext('bitmaprenderer').transferFromImageBitmap(image));
+      createImageBitmap(source).then(image => {
+        canvas.getContext('bitmaprenderer').transferFromImageBitmap(image);
+        if (canvas.parentElement === board) finish();
+      });
+      return;
     }
-    canvas.classList.add('painted');
+    finish();
   }
 
   // A few short highlights that fade in and out on open water (CSS animates them).
@@ -1251,7 +1261,7 @@
         const token = ++paintToken;
         const fail = error => {
           if (token !== paintToken) return;
-          board.classList.remove('art-ready');
+          board.classList.remove('art-ready', 'terrain-painted');
           delete canvas.dataset.tile;
           console.warn('map art unavailable', error);
         };
@@ -1269,6 +1279,7 @@
         }, onMain);
       };
       if (board.dataset.artMap !== mapKey) canvas.classList.remove('painted');
+      board.classList.toggle('terrain-painted', canvas.classList.contains('painted'));
       placeGlints(board, canvas, ids);
       board.dataset.artMap = mapKey;
       board.classList.add('art-ready');
