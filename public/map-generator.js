@@ -6,7 +6,7 @@
   const width = 40;
   const height = 26;
   const half = width / 2;
-  const version = 4;
+  const version = 5;
 
   function rng(seed) {
     let s = seed >>> 0 || 1;
@@ -38,8 +38,9 @@
   const steps = [[1, 0], [0, 1], [-1, 0], [0, -1]];
   const inside = (x, y) => x >= 0 && y >= 0 && x < half && y < height;
   const isWater = id => id === 'o' || id === 'h';
+  const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
-  function landMask(random) {
+  function landMask(random, coastDepth) {
     const noise = noiseField(random, 3.2);
     const mask = [];
     for (let y = 0; y < height; y++) {
@@ -49,7 +50,8 @@
         const toSeam = (half - 1 - x) / (half - 1);
         const vertical = Math.abs(y - (height - 1) / 2) / (height / 2);
         const value = noise(x, y) * .55 + (1 - toSeam) * .55 - vertical * vertical * .3;
-        row.push(x >= 1 && y >= 1 && y < height - 2 && value > .34);
+        const bay = x >= 9 && coastDepth(y) < Math.min(6, 2 + Math.floor((x - 8) / 2));
+        row.push(x >= 1 && y >= 1 && y < height - 2 && value > .34 && !bay);
       }
       mask.push(row);
     }
@@ -107,15 +109,18 @@
   function attempt(seed) {
     const random = rng(seed);
     const pick = list => list[Math.floor(random() * list.length)];
-    const mask = landMask(random);
+    const north = random() < .5;
+    const coastDepth = y => north ? y : height - 1 - y;
+    const shippingRow = north ? 2 : height - 3;
+    const mask = landMask(random, coastDepth);
     fillLakes(mask);
     const grid = mask.map(row => row.map(land => (land ? 'p' : 'o')));
     const landCount = mask.flat().filter(Boolean).length;
-    if (landCount < 240 || landCount > 390) return null;
+    if (landCount < 220 || landCount > 390) return null;
     // Shallows along the coast.
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < half; x++) {
-        if (grid[y][x] !== 'o') continue;
+        if (grid[y][x] !== 'o' || (y === shippingRow && x >= 10)) continue;
         if (steps.some(([dx, dy]) => inside(x + dx, y + dy) && grid[y + dy][x + dx] === 'p') && random() < .5) grid[y][x] = 'h';
       }
     }
@@ -123,7 +128,7 @@
     const reefNoise = noiseField(random, 2);
     const openSea = [];
     for (let y = 0; y < height; y++) for (let x = 1; x < half; x++) {
-      if (grid[y][x] !== 'o') continue;
+      if (grid[y][x] !== 'o' || (y === shippingRow && x >= 10)) continue;
       const nearLand = [[-1, -1], [1, -1], [-1, 1], [1, 1], ...steps]
         .some(([dx, dy]) => inside(x + dx, y + dy) && grid[y + dy][x + dx] === 'p');
       // Reef banks gather in the straits off the front, where the fleets meet.
@@ -140,59 +145,58 @@
     if (!homeCandidates.length) return null;
     const hq = pick(homeCandidates);
     const taken = new Set([`${hq.x},${hq.y}`]);
+    const platform = {kind: 'platform', owner: 'neutral', x: pick([15, 16, 17]), y: shippingRow};
     const sites = [];
+    grid[platform.y][platform.x] = 'o';
     const place = (kind, owner, filter) => {
-      const options = landTiles.filter(spot => !taken.has(`${spot.x},${spot.y}`) && filter(spot)
-        && [...taken].every(other => { const [ox, oy] = other.split(',').map(Number); return Math.abs(ox - spot.x) + Math.abs(oy - spot.y) >= 2; }));
-      if (!options.length) return false;
-      const spot = pick(options);
+      const spot = pick(landTiles.filter(spot => distance(hq, spot) >= 2 && distance(platform, spot) >= 2 && filter(spot)
+        && sites.every(other => distance(spot, other) >= 2)));
+      if (!spot) return null;
+      const site = {kind, ...spot, owner};
       taken.add(`${spot.x},${spot.y}`);
-      sites.push({kind, x: spot.x, y: spot.y, owner});
-      return true;
+      sites.push(site);
+      return site;
     };
     const near = (from, min, max) => spot => {
-      const distance = Math.abs(spot.x - from.x) + Math.abs(spot.y - from.y);
-      return distance >= min && distance <= max;
+      const gap = distance(spot, from);
+      return gap >= min && gap <= max;
     };
-    const ok = place('factory', 'friendly', near(hq, 2, 3))
-      && place('city', 'friendly', near(hq, 2, 3))
-      && place('city', 'friendly', spot => near(hq, 3, 7)(spot) && spot.x <= 12)
-      && place('airfield', 'friendly', spot => near(hq, 2, 7)(spot) && spot.x <= 12)
-      && (place('port', 'friendly', spot => coast(spot.x, spot.y) && spot.x >= 5 && spot.x <= 13 && (spot.y <= 6 || spot.y >= height - 7))
-        || place('port', 'friendly', spot => coast(spot.x, spot.y) && spot.x <= 12))
-      && place('city', 'neutral', spot => spot.x >= 12 && spot.x <= 17)
-      && place('factory', 'neutral', spot => spot.x >= 12 && spot.x <= 17)
-      // An oil field in contested ground: high income, but no production or repairs.
-      && place('oilfield', 'neutral', spot => spot.x >= 14 && spot.x <= 17);
-    if (!ok) return null;
-    // A supply depot (repairs every kind of unit at half price) on the way to the front.
-    if (random() < .75) place('depot', 'neutral', spot => spot.x >= 9 && spot.x <= 17);
-    // A field hospital (land units recover 3 HP a turn) a little behind the front.
-    if (random() < .6) place('hospital', 'neutral', spot => spot.x >= 11 && spot.x <= 16);
-    if (random() < .7) place('city', 'neutral', spot => spot.x >= 9 && spot.x <= 17);
-    if (random() < .4) place('city', 'neutral', spot => spot.x >= 10 && spot.x <= 17);
-    if (random() < .5) {
-      const kind = random() < .5 ? 'airfield' : 'port';
-      place(kind, 'neutral', spot => spot.x >= 12 && spot.x <= 17 && (kind === 'airfield' || coast(spot.x, spot.y)));
-    }
+    // Each army has a harbor on the same sea lane and a forward port to fight over.
+    const bayCoast = ({x, y}) => coastDepth(y) <= 8 && coast(x, y);
+    const port = place('port', 'friendly', spot => bayCoast(spot) && spot.x >= 7 && spot.x <= 13 && distance(spot, platform) <= 11);
+    const forwardPort = place('port', 'neutral', spot => bayCoast(spot) && spot.x >= 14 && spot.x <= 18 && distance(spot, platform) <= 7);
+    if (!port || !forwardPort) return null;
+    const toPlatform = shortestPath(grid, port, platform, isWater);
+    // At most two full patrol-boat moves, counting shallows twice.
+    if (!toPlatform || toPlatform.slice(1).reduce((cost, {x, y}) => cost + (grid[y][x] === 'h' ? 2 : 1), 0) > 11) return null;
+    if (!place('factory', 'friendly', near(hq, 2, 3))
+      || !place('city', 'friendly', near(hq, 2, 3))
+      || !place('city', 'friendly', spot => spot.x <= 11 && near(hq, 4, 7)(spot))
+      || !place('airfield', 'friendly', spot => spot.x <= 12 && near(hq, 3, 7)(spot))) return null;
 
-    // Roads from headquarters to the factory, the cities and the centre line.
-    const seamTarget = pick(landTiles.filter(({x}) => x === half - 1));
+    // The central crossing is the main land route. The coast has its own flank road.
+    const seamTarget = pick(landTiles.filter(({x, y}) => x === half - 1 && y >= 9 && y <= 16));
     if (!seamTarget) return null;
+    const mainRoad = shortestPath(grid, hq, seamTarget, id => id === 'p');
+    if (!mainRoad) return null;
     const roadTo = target => {
       const path = shortestPath(grid, hq, target, id => id === 'p' || id === 'd');
       if (path) for (const {x, y} of path) grid[y][x] = 'd';
-      return Boolean(path);
     };
-    if (!roadTo(seamTarget)) return null;
-    // A fortress (cover 3 for land units inside, small income) inland near the front,
-    // beside the main road so it guards the way in.
-    const besideRoad = spot => [[0, 0], ...steps, [2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [1, -1], [-1, 1], [-1, -1]]
-      .some(([dx, dy]) => inside(spot.x + dx, spot.y + dy) && grid[spot.y + dy][spot.x + dx] === 'd');
-    const fortressGround = spot => spot.x >= 11 && spot.x <= 17 && !coast(spot.x, spot.y);
-    if (!place('fortress', 'neutral', spot => fortressGround(spot) && besideRoad(spot))
-      && !place('fortress', 'neutral', fortressGround)) return null;
-    for (const site of sites.filter(site => site.owner === 'friendly' && site.kind !== 'port')) roadTo(site);
+    for (const {x, y} of mainRoad) grid[y][x] = 'd';
+    const besideMain = (spot, gap) => mainRoad.some(tile => distance(spot, tile) <= gap);
+    const inlandFront = spot => spot.x >= 12 && spot.x <= 18 && !coast(spot.x, spot.y);
+    if (!place('fortress', 'neutral', spot => inlandFront(spot) && besideMain(spot, 1))
+      || !place('factory', 'neutral', spot => inlandFront(spot) && besideMain(spot, 2))
+      || !place('depot', 'neutral', spot => spot.x >= 8 && spot.x <= 13 && distance(spot, hq) >= 5 && besideMain(spot, 2))
+      || !place('hospital', 'neutral', spot => spot.x >= 9 && spot.x <= 15 && distance(spot, hq) >= 6 && besideMain(spot, 3))
+      || !place('oilfield', 'neutral', spot => inlandFront(spot) && spot.x >= 14 && besideMain(spot, 4))
+      || !place('city', 'neutral', spot => spot.x >= 12 && near(forwardPort, 2, 4)(spot) && coast(spot.x, spot.y))) return null;
+    if (random() < .5) place('airfield', 'neutral', spot => inlandFront(spot) && besideMain(spot, 3));
+    const flankRoad = shortestPath(grid, port, forwardPort, id => id === 'p' || id === 'd');
+    if (!flankRoad) return null;
+    for (const {x, y} of flankRoad) grid[y][x] = 'd';
+    for (const site of sites) roadTo(site);
 
     // A river that runs from the coast into the land, crossed by bridges where roads meet it.
     if (random() < .7) {
@@ -240,7 +244,7 @@
     return {
       version, seed, width, height, terrain,
       headquarters: {friendly: {x: hq.x, y: hq.y}, enemy: {x: mirror(hq.x), y: hq.y}},
-      sites: sites.flatMap(site => [site, {...site, x: mirror(site.x), owner: site.owner === 'friendly' ? 'enemy' : site.owner}]),
+      sites: [...sites, platform].flatMap(site => [site, {...site, x: mirror(site.x), owner: site.owner === 'friendly' ? 'enemy' : site.owner}]),
     };
   }
 
@@ -277,17 +281,24 @@
     const onFoot = reach(map, friendly, 'infantry');
     const byTank = reach(map, friendly, 'tank');
     if (!onFoot(enemy) || !byTank(enemy)) return false;
+    const platforms = map.sites.filter(site => site.kind === 'platform');
+    const ports = map.sites.filter(site => site.kind === 'port');
     for (const site of map.sites) {
       const id = map.terrain[site.y][site.x];
+      if (site.kind === 'platform') {
+        if (id !== 'o' || site.owner !== 'neutral') return false;
+        continue;
+      }
       if (id !== 'p' && id !== 'd') return false;
       // Only new layouts must also allow a tank to reach every facility.
       if (!onFoot(site) || (requireVehicleAccess && !byTank(site))) return false;
     }
-    const ports = map.sites.filter(site => site.kind === 'port');
     if (ports.length) {
       const bySea = reach(map, ports[0], 'ship');
-      if (!ports.every(bySea)) return false;
+      if (!ports.every(bySea) || !platforms.every(bySea)) return false;
     }
+    if (platforms.length && !ports.length) return false;
+    if (map.version === version && (platforms.length !== 2 || ports.filter(site => site.owner === 'neutral').length !== 2)) return false;
     const kinds = side => map.sites.filter(site => site.owner === side).map(site => site.kind).sort().join();
     return kinds('friendly') === kinds('enemy') && kinds('friendly').includes('factory');
   }

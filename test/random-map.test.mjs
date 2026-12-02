@@ -51,6 +51,86 @@ test('新しい対戦は毎回別のマップで、両軍とも部隊なしで�
   assert.equal(game.result, null);
 });
 
+test('中央の陸路と沿岸の争点があり、双方の港から哨戒艇が洋上油田に届く', () => {
+  const distance = (from, to) => Math.abs(from.x - to.x) + Math.abs(from.y - to.y);
+  const coasts = new Set();
+  for (let seed = 1; seed <= 24; seed++) {
+    const game = BattleMap.newMatch('coastal', seed);
+    const platforms = game.sites.filter(site => site.kind === 'platform');
+    const port = game.sites.find(site => site.kind === 'port' && site.owner === 'friendly');
+    const patrol = game.unitTypes.find(type => type.id === 'patrol');
+    assert.equal(platforms.length, 2);
+    assert.equal(game.sites.filter(site => site.kind === 'port' && site.owner === 'neutral').length, 2);
+    assert.ok(platforms.every(site => site.owner === 'neutral' && game.terrainAt(site.x, site.y).id === 'sea'));
+    assert.equal(platforms[0].y, platforms[1].y);
+    assert.equal(platforms[0].x + platforms[1].x, game.width - 1);
+    coasts.add(platforms[0].y);
+    for (const site of game.sites.filter(site => site.kind !== 'platform')) {
+      assert.equal(game.terrainAt(site.x, site.y).id, 'road', site.kind);
+    }
+    const city = game.sites.find(site => site.kind === 'city' && site.owner === 'neutral' && site.x < game.width / 2);
+    const forward = game.sites.find(site => site.kind === 'port' && site.owner === 'neutral' && site.x < game.width / 2);
+    assert.ok(distance(city, forward) <= 4);
+    assert.ok([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) =>
+      Number.isFinite(game.movementCost(patrol, city.x + dx, city.y + dy))), '沿岸の中立都市を海から狙える');
+    for (const side of ['friendly', 'enemy']) {
+      const homePort = side === 'friendly' ? port : game.facilityAt(game.width - 1 - port.x, port.y);
+      assert.equal(homePort.owner, side);
+      const target = platforms.find(site => side === 'friendly' ? site.x < game.width / 2 : site.x >= game.width / 2);
+      const key = `${target.x},${target.y}`;
+      const unit = {type: patrol, x: homePort.x, y: homePort.y, hp: 10, readyTurn: 1};
+      const firstMoves = game.unitReach(unit).move;
+      assert.ok(firstMoves.has(key) || [...firstMoves.keys()].some(position => {
+        const [x, y] = position.split(',').map(Number);
+        return game.unitReach({...unit, x, y}).move.has(key);
+      }), `${side}の初期港から哨戒艇の移動2回以内（seed ${seed}）`);
+    }
+  }
+  assert.equal(coasts.size, 2);
+});
+
+test('哨戒艇は洋上油田の占領を続けられ、保存と再開後も占領・収入に反映される', () => {
+  const game = BattleMap.newMatch('coastal', 31);
+  const port = game.sites.find(site => site.kind === 'port' && site.owner === 'friendly');
+  const forward = game.sites.find(site => site.kind === 'port' && site.owner === 'neutral');
+  const platform = game.sites.find(site => site.kind === 'platform');
+  const boat = game.produce('patrol', port);
+  const type = id => game.unitTypes.find(unit => unit.id === id);
+  assert.equal(game.canCaptureSite(boat.type, platform), true);
+  assert.equal(game.canCaptureSite(boat.type, forward), false);
+  assert.equal(game.canCaptureSite(type('infantry'), forward), true);
+  for (const id of ['infantry', 'fighter', 'destroyer']) assert.equal(game.canCaptureSite(type(id), platform), false);
+  game.endTurn();
+  Object.assign(boat, {x: platform.x - 1, y: platform.y, hp: 6});
+  game.choose(boat.x, boat.y);
+  assert.equal(game.stageMove(platform.x, platform.y), true);
+  assert.equal(platform.owner, 'neutral');
+  assert.equal(game.confirmMove(), true);
+  assert.equal(game.captureProgress(platform).points, 4);
+  const restored = roundTrip(game.crossingSnapshot());
+  const restoredSite = restored.facilityAt(platform.x, platform.y);
+  assert.equal(restored.captureProgress(restoredSite).points, 4);
+
+  for (const enemy of restored.enemyUnits) enemy.readyTurn = 99;
+  restored.endTurn();
+  const income = restored.incomeFor('friendly');
+  assert.equal(restored.captureHere().completed, true);
+  assert.equal(restoredSite.owner, 'friendly');
+  assert.equal(restored.productionSiteAt(platform.x, platform.y), undefined);
+  assert.equal(restored.facilityRecovery(restoredSite, boat.type), 0);
+  assert.equal(restored.incomeFor('friendly'), income + 2000);
+});
+
+test('陸上の相手しかいないときもCPUは哨戒艇を生産し、洋上油田に向かう', () => {
+  const game = BattleMap.newMatch('coastal', 84);
+  const playerBase = game.facilityAt(game.headquarters.friendly.x, game.headquarters.friendly.y);
+  game.produce('infantry', playerBase);
+  game.endTurn();
+  assert.ok(game.enemyUnits.some(unit => unit.type.id === 'patrol'));
+  for (let turn = 0; turn < 4; turn++) game.endTurn();
+  assert.ok(game.sites.some(site => site.kind === 'platform' && site.owner === 'enemy'));
+});
+
 test('部隊を出していない側は全滅扱いにならず、CPUは相手が部隊なしでも生産する', () => {
   const game = BattleMap.newMatch('coastal', 7);
   game.endTurn();

@@ -379,10 +379,18 @@ html:is(.portrait-blocked, .combat-open) .map-stride::after { animation-play-sta
 .overview-cell[data-facility="enemy"] { box-shadow: inset 0 0 0 2px #ef9f7a; }
 .overview-cell[data-facility="neutral"] { box-shadow: inset 0 0 0 2px #e8d3ba; }
 .overview-cell[data-base] { box-shadow: inset 0 0 0 2px #fff0ae; }
+.overview-cell[data-facility-kind="platform"]:not([data-side])::after {
+  content: "";
+  width: 70%;
+  aspect-ratio: 1;
+  border-radius: 1px;
+  background: #f5ca72;
+}
 .overview-cell[data-next-move] { background: #88d3ff; box-shadow: inset 0 0 0 1px #194e8c; }
 .overview-cell[data-range-origin] { box-shadow: inset 0 0 0 2px #fff3a2; }
 .overview-window { position: absolute; z-index: 1; outline: 2px solid #fff9db; outline-offset: -2px; box-shadow: 0 0 0 1px #283040a0; pointer-events: none; }
 .overview-jumps { display: grid; grid-template-columns: repeat(3, minmax(48px, 1fr)); gap: 4px; margin-top: 8px; }
+.overview-jumps:has([data-jump="platform"]:not([hidden])) { grid-template-columns: repeat(4, minmax(48px, 1fr)); }
 .overview-jumps button { padding-inline: 4px; background: #e7eee3; }
 
 /* ---- Multi-step capture: progress bar on the site ---- */
@@ -504,6 +512,9 @@ html.map-art-pending .board.art-ready .tile { --facility-image: none; }
 .map-art [data-facility-kind="oilfield"][data-facility-owner="friendly"] { --facility-image: var(--art-oilfield-friendly); }
 .map-art [data-facility-kind="oilfield"][data-facility-owner="enemy"] { --facility-image: var(--art-oilfield-enemy); }
 .map-art [data-facility-kind="oilfield"][data-facility-owner="neutral"] { --facility-image: var(--art-oilfield-neutral); }
+.map-art [data-facility-kind="platform"][data-facility-owner="friendly"] { --facility-image: var(--art-platform-friendly); }
+.map-art [data-facility-kind="platform"][data-facility-owner="enemy"] { --facility-image: var(--art-platform-enemy); }
+.map-art [data-facility-kind="platform"][data-facility-owner="neutral"] { --facility-image: var(--art-platform-neutral); }
 .map-art [data-facility-kind="depot"][data-facility-owner="friendly"] { --facility-image: var(--art-depot-friendly); }
 .map-art [data-facility-kind="depot"][data-facility-owner="enemy"] { --facility-image: var(--art-depot-enemy); }
 .map-art [data-facility-kind="depot"][data-facility-owner="neutral"] { --facility-image: var(--art-depot-neutral); }

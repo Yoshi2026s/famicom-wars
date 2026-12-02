@@ -125,6 +125,9 @@ h2 { font-size: 16px; font-weight: 850; }
 [data-facility-kind="airfield"][data-facility-owner="enemy"] { --facility-image: url("./assets/airfield-enemy.png"); }
 [data-facility-kind="airfield"][data-facility-owner="neutral"] { --facility-image: url("./assets/airfield-neutral.png"); }
 [data-facility-kind="oilfield"] { --facility-image: linear-gradient(#3a3a3a 0 55%, #b98a3c 55%); }
+[data-facility-kind="platform"] {
+  --facility-image: linear-gradient(0deg, transparent 32%, #273d47 32% 55%, #e9c671 55% 60%, transparent 60%);
+}
 [data-facility-kind="depot"] { --facility-image: linear-gradient(#7d8c5a 0 60%, #c9a86a 60%); }
 [data-facility-kind="fortress"] { --facility-image: linear-gradient(#7c7468 0 60%, #a59c8c 60%); }
 [data-facility-kind="hospital"] { --facility-image: radial-gradient(circle, #d8443a 0 28%, #f2f0ea 30%); }

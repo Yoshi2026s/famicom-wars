@@ -279,6 +279,7 @@ function renderTileDetails() {
     if (recovery.length) rows.push(['毎ターン回復', `${recovery.join(' ／ ')}（${facility.kind === 'depot' ? '費用半額' : '要資金'}）`]);
     if (progress) rows.push(['占領状況', `${ownerNames[progress.side]}が占領中 · 残り${progress.points}/${game.maxHP}`]);
     if (facility.kind === 'headquarters') rows.push(['占領', '敵の本拠地を占領すると勝利']);
+    if (facility.kind === 'platform') rows.push(['占領', '哨戒艇で占領できる']);
     if (!income && !domain && !recovery.length) rows.push(['施設効果', '収入・生産・回復なし']);
   }
   const friendly = game.friendlyAt(x, y);
@@ -292,7 +293,7 @@ function renderTileDetails() {
   displayedTile = cell;
 }
 
-// Describes the next capture step of an infantry unit on a site (10 points; each step removes the unit's HP).
+// Describes the next capture step on a site (10 points; each step removes the unit's HP).
 function captureForecast(site, unit) {
   const name = site.kind === 'headquarters' ? '敵本拠地' : facilityNames[site.kind];
   if (!game.scenario) return site.kind === 'headquarters' ? '敵本拠地を占領すると勝利' : `${name}を占領`;
@@ -329,7 +330,7 @@ function endCelebration() {
 }
 celebration.addEventListener('click', endCelebration);
 
-const captureBenefit = {city: '収入が増えます', oilfield: '収入が大きく増えます', depot: '全部隊を半額で回復できます',
+const captureBenefit = {city: '収入が増えます', oilfield: '収入が大きく増えます', platform: '収入が大きく増えます', depot: '全部隊を半額で回復できます',
   fortress: '収入が増え、中の地上部隊が防御3になります', hospital: '地上部隊が毎ターン最大3回復します'};
 function celebrateCapture(step, side) {
   if (!step?.site) return;
@@ -487,12 +488,9 @@ function announceTurn(side, onComplete) {
 }
 
 let productionNotice = '';
-let deploymentSpeech;
 productionDialog.addEventListener('close', () => {
   if (productionDialog.open) return;
   productionNotice = '';
-  if (deploymentSpeech) sayOnMap('deploy', {unit: deploymentSpeech});
-  deploymentSpeech = undefined;
 });
 function renderProduction() {
   const owned = game.productionSites.filter(factory => factory.owner === 'friendly');
@@ -587,10 +585,12 @@ function produceUnit(type, site) {
     }
   }
   saveProgress();
+  const opened = productionDialog.open;
+  if (opened) productionDialog.close();
   render();
+  if (opened) revealTile(tileAt(unit));
   flashMapTile(unit, 'deploy', '出撃');
-  if (productionDialog.open) deploymentSpeech = unit;
-  else sayOnMap('deploy', {unit});
+  sayOnMap('deploy', {unit});
 }
 
 function buildFactories() {
@@ -752,8 +752,8 @@ function render() {
     const reachable = movementTargets.has(`${x},${y}`);
     const nextMove = Boolean(detailReach?.move.has(`${x},${y}`));
     const captureHere = active && game.selected && !ordersLocked && game.canCaptureHere;
-    const captureTarget = captureHere || (reachable && capturesSites(game.playerUnit)
-      && (base === 'enemy' || Boolean(facility && facility.owner !== 'friendly')));
+    const captureTarget = captureHere || (reachable && (game.canCaptureSite(game.playerUnit, facility)
+      || (!game.scenario && base === 'enemy' && capturesSites(game.playerUnit))));
     const progress = game.scenario && facility ? game.captureProgress(facility) : null;
     button.classList.toggle('capturing', Boolean(progress));
     if (progress) {
@@ -885,15 +885,16 @@ function render() {
   } else if (announcedCapture && facilityCapture.points > 0) {
     const site = facilityCapture.facility === 'headquarters' ? '敵本拠地' : facilityNames[facilityCapture.facility];
     state.textContent = game.canAttack ? '攻撃可能' : '占領中';
-    message.textContent = `${site}を占領中です（残り${facilityCapture.points}/${game.maxHP}）。次のターンも歩兵のマスを選んで「占領する」で続けられます。離れると最初からになります。`
+    message.textContent = `${site}を占領中です（残り${facilityCapture.points}/${game.maxHP}）。次のターンもこの部隊のマスを選んで「占領する」で続けられます。離れると最初からになります。`
       + (game.canAttack ? '印のある敵を攻撃できます。' : '');
   } else if (game.selected && game.canCaptureHere) {
     state.textContent = '占領可能';
-    message.textContent = '歩兵のいるマスを選ぶと、その場で占領を続けられます。印のあるマスへ移動もできます。';
+    message.textContent = '部隊のいるマスを選ぶと、その場で占領を続けられます。印のあるマスへ移動もできます。';
   } else if (announcedCapture) {
     const site = facilityNames[facilityCapture.facility];
+    const capturedSite = game.facilityAt(facilityCapture.x, facilityCapture.y);
     const production = game.productionSiteAt(facilityCapture.x, facilityCapture.y);
-    const update = [['city', 'oilfield', 'depot', 'fortress'].includes(facilityCapture.facility) ? '次のターンから収入が入ります。' : '',
+    const update = [capturedSite && game.facilityIncome(capturedSite) ? '次のターンから収入が入ります。' : '',
       production ? 'マスが空くと生産できます。' : ''].filter(Boolean).join('');
     state.textContent = game.canAttack ? '攻撃可能' : `${site}占領`;
     message.textContent = `${site}を占領しました。${update}`
@@ -952,7 +953,6 @@ function renderBattleStatus() {
 function showMap() {
   inspectedCell = null;
   fieldSpeech.clear();
-  deploymentSpeech = undefined;
   endCelebration();
   celebratedResult = game.result;
   if (turnChangeTimer) portraitMode.cancel(turnChangeTimer);
@@ -1062,13 +1062,17 @@ function drawOverview() {
       `${inspected.name}の次回移動範囲 · ${reach.size}マス`;
   }
   fieldOverview.querySelector('[data-jump="unit"]').textContent = inspected ? '表示中の部隊' : '操作中の部隊';
+  fieldOverview.querySelector('[data-jump="platform"]').hidden = !game.sites.some(site => site.kind === 'platform');
   const spots = cells.map(({button, base, facility, x, y}) => {
     const spot = document.createElement('span');
     spot.className = 'overview-cell';
     spot.setAttribute('aria-hidden', 'true');
     spot.dataset.terrain = button.dataset.terrain;
     if (base) spot.dataset.base = base;
-    if (facility) spot.dataset.facility = facility.owner;
+    if (facility) {
+      spot.dataset.facility = facility.owner;
+      spot.dataset.facilityKind = facility.kind;
+    }
     if (button.classList.contains('occupied')) spot.dataset.side = 'friendly';
     if (button.classList.contains('enemy')) spot.dataset.side = 'enemy';
     if (reach?.has(`${x},${y}`)) spot.dataset.nextMove = '';
@@ -1521,7 +1525,7 @@ function renderMoveConfirm(waiting) {
   });
   const {unit, from} = staged;
   const site = game.facilityAt(unit.x, unit.y);
-  const capture = capturesSites(unit.type) && site && site.owner !== 'friendly'
+  const capture = game.canCaptureSite(unit.type, site)
     ? captureForecast(site, unit)
     : !game.scenario && capturesSites(unit.type) && game.headquartersAt(unit.x, unit.y) === 'enemy' ? '敵本拠地を占領すると勝利' : '';
   moveConfirmRoute.textContent = `味方${unit.name}  ${placeName(from.x, from.y)} → ${placeName(unit.x, unit.y)}`;
@@ -1655,7 +1659,8 @@ function announceEnemyCapture(action, position) {
 function playEnemyAction(action, restoreFocus) {
   const {enemy, from, to, path, friendly} = action;
   const site = game.facilityAt(to.x, to.y);
-  const capture = capturesSites(enemy.type) && (game.headquartersAt(to.x, to.y) === 'friendly' || (site && site.owner !== 'enemy'));
+  const capture = game.canCaptureSite(enemy.type, site, 'enemy')
+    || (!game.scenario && game.headquartersAt(to.x, to.y) === 'friendly' && capturesSites(enemy.type));
   const commands = [];
   if (path.length) commands.push({id: 'move', label: '移動'});
   if (capture) commands.push({id: 'capture', label: '占領'});
@@ -1839,6 +1844,12 @@ for (const button of fieldOverview.querySelectorAll('[data-jump]')) {
   button.addEventListener('click', () => {
     const destination = button.dataset.jump;
     const unit = overviewUnit() ?? game.activeUnit;
+    if (destination === 'platform') {
+      const sites = game.sites.filter(site => site.kind === 'platform');
+      const target = sites.find(site => site.owner !== 'friendly') ?? sites[0];
+      if (target) jumpToFieldLocation(target);
+      return;
+    }
     jumpToFieldLocation(destination === 'unit' ? unit : game.headquarters[destination]);
   });
 }
@@ -2057,7 +2068,7 @@ function renderUnitDetail(reach) {
     ['移動', `${type.movement}（${movementNote(type)}）`],
     ['射程', `${rangeLabel(type)}（${ranged ? '間接攻撃。移動したターンは攻撃できない' : '直接攻撃'}）`],
     ['反撃', type.stationary ? 'できない' : 'できる（射程内の相手のみ）'],
-    ['占領', capturesSites(type) ? 'できる' : 'できない'],
+    ['占領', type.id === 'patrol' ? '洋上油田のみ' : capturesSites(type) ? 'できる' : 'できない'],
     ['攻撃対象', type.targets ? type.targets.map(domain => targetNames[domain]).join('・') : '地上'],
     ['現在地', `${[...new Set([placeName(unit.x, unit.y), terrain.name])].join(' · ')}${cover ? `（防御+${cover}）` : ''}`],
   ];

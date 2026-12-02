@@ -981,6 +981,28 @@
       ctx.beginPath(); ctx.moveTo(99, 82); ctx.quadraticCurveTo(105, 90, 99, 95); ctx.quadraticCurveTo(93, 90, 99, 82); ctx.fill(); ctx.stroke();
       flag(ctx, 112, 52, p, 26);
     },
+    platform(ctx, p) {
+      ctx.fillStyle = '#94dce85c';
+      ctx.beginPath(); ctx.ellipse(63, 106, 57, 13, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#1d404f'; ctx.lineWidth = 8;
+      ctx.beginPath();
+      for (const x of [20, 50, 87, 111]) { ctx.moveTo(x, 76); ctx.lineTo(x - 5, 108); }
+      ctx.stroke();
+      ctx.strokeStyle = '#d1b484'; ctx.lineWidth = 4;
+      ctx.beginPath();
+      for (const x of [20, 57, 92]) { ctx.moveTo(x, 81); ctx.lineTo(x + 14, 102); }
+      ctx.stroke();
+      ctx.fillStyle = '#183743'; ctx.fillRect(8, 72, 111, 16);
+      ctx.fillStyle = p.roofDark; ctx.fillRect(8, 72, 111, 8);
+      ctx.fillStyle = p.roofLight; ctx.fillRect(8, 70, 111, 4);
+      ctx.fillStyle = '#313c46'; ctx.fillRect(76, 49, 28, 21);
+      ctx.fillStyle = '#efcd7a'; ctx.fillRect(81, 54, 18, 4);
+      ctx.strokeStyle = '#1c3b47'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(26, 70); ctx.lineTo(43, 24); ctx.lineTo(60, 70); ctx.stroke();
+      ctx.strokeStyle = '#edc671'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(32, 55); ctx.lineTo(54, 55); ctx.moveTo(38, 41); ctx.lineTo(49, 41); ctx.stroke();
+      flag(ctx, 104, 68, p, 27);
+    },
     depot(ctx, p) {
       shadow(ctx, 64, 112, 56, 10);
       // Gravel yard.
@@ -1124,7 +1146,7 @@
   function askWorker(message, done, fallback) {
     if (!workerBroken && !worker) {
       try {
-        worker = new Worker('./map-worker.js?v=strait');
+        worker = new Worker('./map-worker.js?v=naval-objectives');
         worker.onmessage = event => {
           const request = waiting.get(event.data?.id);
           if (!request) return;
