@@ -479,12 +479,13 @@ html:is(.portrait-blocked, .combat-open) .map-stride::after { animation-play-sta
 @keyframes firework-burst { 0% { opacity: 0; scale: .15; } 12% { opacity: 1; } 70% { opacity: .85; } to { opacity: 0; scale: 1.25; } }
 
 /* ---- Painted map art (public/map-art.js) ---- */
-.terrain-art { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; image-rendering: auto; opacity: 0; transition: opacity .18s ease-out; }
+.terrain-art { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; image-rendering: auto; opacity: 0; }
 .terrain-art.painted { opacity: 1; }
 html.map-art-pending .board.art-ready .tile { --facility-image: none; }
 .board.art-ready { background: #2a7aa4; }
-.board.art-ready .tile { --terrain-image: none; image-rendering: auto; border-color: #14302018; }
-.board.art-ready .water-surface { display: none; }
+.board.art-ready .tile { image-rendering: auto; border-color: #14302018; }
+.board.terrain-painted .tile { --terrain-image: none; }
+.board.terrain-painted .water-surface { display: none; }
 .board.art-ready .tile:is([data-terrain="river"], [data-terrain="bridge"])::before { z-index: auto; }
 .map-art :is([data-base="friendly"], .friendly-base-key, [data-facility-kind="headquarters"][data-facility-owner="friendly"]) { --facility-image: var(--art-headquarters-friendly); }
 .map-art :is([data-base="enemy"], .enemy-base-key, [data-facility-kind="headquarters"][data-facility-owner="enemy"]) { --facility-image: var(--art-headquarters-enemy); }
@@ -650,13 +651,6 @@ html.move-staged .orders-actions, html.move-staged .detail-open { visibility: hi
 .title-screen::backdrop { background: #142235; }
 .title-scene { position: absolute; inset: 0; overflow: hidden; pointer-events: none;
   background: linear-gradient(#1b2d47 0%, #26476a 46%, #3f6f8e 62%, #1d3e5c 63%, #17304a 100%); }
-.title-sun { position: absolute; left: 50%; top: 52%; width: 220px; height: 220px; margin-left: -110px; border-radius: 50%;
-  background: radial-gradient(circle, #ffd88a 0 38%, #f3a95f55 39% 60%, transparent 61%); }
-.title-ridge { position: absolute; left: -10%; right: -10%; bottom: 37%; height: 18%; background: #20384f;
-  clip-path: polygon(0 100%, 0 70%, 12% 40%, 22% 62%, 34% 22%, 46% 58%, 58% 30%, 70% 64%, 82% 36%, 92% 55%, 100% 45%, 100% 100%); }
-.title-ridge.back { bottom: 40%; height: 22%; background: #2c4d69; opacity: .8; transform: scaleX(-1); }
-.title-sea { position: absolute; left: 0; right: 0; top: 63%; bottom: 0;
-  background: repeating-linear-gradient(180deg, transparent 0 14px, #ffffff12 14px 16px); }
 .title-body { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; min-height: 100%;
   padding: max(28px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); box-sizing: border-box; }
 .title-logo { display: grid; gap: 6px; margin: 6vh 0 0; text-align: center; font-weight: 900; }
@@ -674,11 +668,6 @@ html.move-staged .orders-actions, html.move-staged .detail-open { visibility: hi
 .title-button.primary small { color: #5a3f1c; }
 .title-button:disabled { opacity: .55; border-style: dashed; }
 .title-button.minor { min-height: 48px; font-size: 15px; text-align: center; background: transparent; }
-@media (prefers-reduced-motion: no-preference) {
-  .title-sun { animation: title-sun 6s ease-in-out infinite alternate; }
-  @keyframes title-sun { to { transform: translateY(-6px); } }
-}
-
 /* In-game menu and its confirmation. */
 .game-menu, .menu-confirm { width: min(400px, 100% - 24px); padding: 16px; }
 .game-menu h2, .menu-confirm h2 { margin: 0 0 10px; font-size: 18px; }
@@ -701,45 +690,15 @@ html.move-staged .orders-actions, html.move-staged .detail-open { visibility: hi
   .mast-actions .help span { display: none; }
 }
 
-/* Code-painted title scene (scene-art.js titleScene) and the units laid over it. */
-.title-art { position: absolute; left: 50%; top: 50%; width: max(100%, 56.25dvh); aspect-ratio: 9 / 16; transform: translate(-50%, -50%); opacity: 0; transition: opacity .7s ease; }
-.title-art.ready { opacity: 1; }
-.title-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; }
-.title-unit { position: absolute; height: auto; filter: sepia(.14) brightness(.94) drop-shadow(0 6px 8px #0a101c66); }
-.title-unit.far { filter: saturate(.75) brightness(.9) drop-shadow(0 3px 4px #0a101c44); }
-.title-shade { position: absolute; inset: 0; background: linear-gradient(#0a1424d9 0%, #0a142400 26%, #0a142400 56%, #0a1424b3 78%, #0a1424f0 100%); }
-.title-button { background: #0d1a2cd9; backdrop-filter: none; }
-.title-actions { gap: 10px; }
-.title-button:not(.minor) { min-height: 60px; }
-@media (prefers-reduced-motion: no-preference) {
-  .title-art.ready .title-backdrop { animation: title-drift 28s ease-in-out infinite alternate; }
-  .title-unit.fly { animation: title-fly 9s ease-in-out infinite alternate; }
-  .title-unit.fly.late { animation-duration: 11s; animation-delay: -4s; }
-  .title-unit.sail { animation: title-sail 6s ease-in-out infinite alternate; }
-  @keyframes title-drift { to { transform: scale(1.045) translateY(-.6%); } }
-  @keyframes title-fly { from { transform: translate(0, 0); } to { transform: translate(6%, -5%); } }
-  @keyframes title-sail { from { transform: translate(0, 0) rotate(-.4deg); } to { transform: translate(2%, 1.5%) rotate(.4deg); } }
-}
-@media (max-width: 360px) {
-  .title-logo small { font-size: 11px; letter-spacing: .06em; }
-  .title-logo small::before, .title-logo small::after { width: 14px; }
-}
-/* Keep button text readable over the scene: solid backs, dimmed text when unavailable. */
-.title-button { background: #0d1a2cf2; }
-.title-button.primary { background: #f2c56b; }
-.title-button:disabled { opacity: 1; color: #9aa6ad; border-color: #8c7a52; }
-.title-button:disabled small { color: #8a959b; }
-.title-button.minor { background: #0d1a2ccc; }
-
 /* New terrain: flat colours for the legend and before the painted map is ready (never over the painted map). */
-.board:not(.art-ready) .tile[data-terrain="hill"], .terrain-legend .hill-key { --terrain-image: none; background-color: #8fae5c; }
-.board:not(.art-ready) .tile[data-terrain="beach"], .terrain-legend .beach-key { --terrain-image: none; background-color: #e3cf9b; }
-.board:not(.art-ready) .tile[data-terrain="ruins"], .terrain-legend .ruins-key { --terrain-image: none; background-color: #9a958a; }
+.board:not(.terrain-painted) .tile[data-terrain="hill"], .terrain-legend .hill-key { --terrain-image: none; background-color: #8fae5c; }
+.board:not(.terrain-painted) .tile[data-terrain="beach"], .terrain-legend .beach-key { --terrain-image: none; background-color: #e3cf9b; }
+.board:not(.terrain-painted) .tile[data-terrain="ruins"], .terrain-legend .ruins-key { --terrain-image: none; background-color: #9a958a; }
 .terrain-legend .oilfield-key { background: linear-gradient(#3a3a3a 0 55%, #b98a3c 55%); }
 .terrain-legend .depot-key { background: linear-gradient(#7d8c5a 0 60%, #c9a86a 60%); }
-.board:not(.art-ready) .tile[data-terrain="snow"], .terrain-legend .snow-key { --terrain-image: none; background-color: #e8eef2; }
-.board:not(.art-ready) .tile[data-terrain="jungle"], .terrain-legend .jungle-key { --terrain-image: none; background-color: #2f6a36; }
-.board:not(.art-ready) .tile[data-terrain="reef"], .terrain-legend .reef-key { --terrain-image: none; background-color: #3f7f8c; }
+.board:not(.terrain-painted) .tile[data-terrain="snow"], .terrain-legend .snow-key { --terrain-image: none; background-color: #e8eef2; }
+.board:not(.terrain-painted) .tile[data-terrain="jungle"], .terrain-legend .jungle-key { --terrain-image: none; background-color: #2f6a36; }
+.board:not(.terrain-painted) .tile[data-terrain="reef"], .terrain-legend .reef-key { --terrain-image: none; background-color: #3f7f8c; }
 .terrain-legend .fortress-key { background: linear-gradient(#7c7468 0 60%, #a59c8c 60%); }
 .terrain-legend .hospital-key { background: radial-gradient(circle, #d8443a 0 28%, #f2f0ea 30%); }
 .map-art [data-facility-kind="fortress"][data-facility-owner="friendly"] { --facility-image: var(--art-fortress-friendly); }

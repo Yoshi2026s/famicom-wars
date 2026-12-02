@@ -333,9 +333,9 @@ const captureBenefit = {city: '収入が増えます', oilfield: '収入が大�
   fortress: '収入が増え、中の地上部隊が防御3になります', hospital: '地上部隊が毎ターン最大3回復します'};
 function celebrateCapture(step, side) {
   if (!step?.site) return;
+  flashMapTile(step.site, step.completed ? 'secured' : 'capture', step.completed ? '占領' : `残り${step.points}`, side);
   if (!step.completed) {
     combatAudio.cue('capture-step');
-    flashMapTile(step.site, 'capture', `残り${step.points}`);
     if (side === 'friendly') sayOnMap('capture', {unit: game.activeUnit, position: step.site});
     return;
   }
@@ -588,7 +588,7 @@ function produceUnit(type, site) {
   }
   saveProgress();
   render();
-  flashMapTile(unit, 'deploy');
+  flashMapTile(unit, 'deploy', '出撃');
   if (productionDialog.open) deploymentSpeech = unit;
   else sayOnMap('deploy', {unit});
 }
@@ -612,7 +612,16 @@ function buildFactories() {
     const trait = document.createElement('span');
     trait.className = 'production-trait';
     trait.textContent = type.trait ?? '';
-    button.append(type.name, detail, trait);
+    const heading = document.createElement('span');
+    heading.className = 'production-unit';
+    const thumbnail = new Image();
+    thumbnail.alt = '';
+    thumbnail.decoding = 'async';
+    thumbnail.loading = 'lazy';
+    if (window.UnitArt) thumbnail.src = unitImage(type);
+    else thumbnail.hidden = true;
+    heading.append(thumbnail, type.name);
+    button.append(heading, detail, trait);
     button.addEventListener('click', event => {
       if (inputBlocked() || repeatedTap(event, productionOrigin?.event)) return;
       if (button.getAttribute('aria-disabled') === 'true') {
@@ -819,6 +828,7 @@ function render() {
   traitLabel.textContent = trait ? `攻撃力 ${firepower} · ${trait}` : attackBonus ? `攻撃力 ＋${attackBonus}` : '';
   const portrait = document.getElementById('unit-portrait');
   setHidden(portrait, noUnit);
+  portrait.parentElement.dataset.domain = noUnit ? 'empty' : game.playerUnit.domain ?? 'land';
   if (!noUnit) showImage(portrait, unitImage(game.playerUnit));
   const shownPosition = movingFriendly?.position ?? game.activeUnit;
   const position = placeName(shownPosition.x, shownPosition.y);
@@ -1257,10 +1267,28 @@ function drawWater(tile, x, y) {
   tile.prepend(surface);
 }
 
+function drawMapRoute(previous, path, side) {
+  for (const tile of previous) {
+    tile.classList.remove(`${side}-route`, `${side}-destination`, 'enemy-spawned');
+    tile.querySelector('.map-route')?.remove();
+  }
+  return path.map((point, index) => {
+    const tile = tileAt(point);
+    const marker = document.createElement('span');
+    marker.className = 'map-route';
+    marker.setAttribute('aria-hidden', 'true');
+    const directions = [path[index - 1], path[index + 1]].filter(Boolean).map(neighbor =>
+      neighbor.x > point.x ? 'east' : neighbor.x < point.x ? 'west' : neighbor.y > point.y ? 'south' : 'north');
+    marker.dataset.links = directions.join(' ');
+    tile.classList.add(`${side}-route`);
+    if (index === path.length - 1) tile.classList.add(`${side}-destination`);
+    tile.prepend(marker);
+    return tile;
+  });
+}
+
 function highlightFriendlyRoute(path) {
-  for (const tile of markedFriendlyTiles) tile.classList.remove('friendly-route');
-  markedFriendlyTiles = path.map(tileAt);
-  for (const tile of markedFriendlyTiles) tile.classList.add('friendly-route');
+  markedFriendlyTiles = drawMapRoute(markedFriendlyTiles, path, 'friendly');
 }
 
 // The moving sprite's tile is marked with a class (cheaper to restyle than :has()).
@@ -1300,25 +1328,30 @@ function showStride(unit, from, to, enemy, duration) {
   strideSprite = shell;
 }
 
-function flashMapTile(position, effect, text = '') {
+function flashMapTile(position, effect, text = '', side = 'friendly') {
   if (reducedMapMotion.matches) return;
   const marker = document.createElement('span');
   marker.className = 'map-feedback';
   marker.dataset.effect = effect;
+  marker.dataset.side = side;
   marker.setAttribute('aria-hidden', 'true');
-  marker.textContent = text;
+  if (text) {
+    const label = document.createElement('b');
+    label.textContent = text;
+    marker.append(label);
+  }
   tileAt(position).append(marker);
-  portraitMode.schedule(() => marker.remove(), 780);
+  portraitMode.schedule(() => marker.remove(), 940);
 }
 
 function animateFriendlyMove(unit, from, path, onComplete) {
   const duration = mapUnitMotion[unit.type.id]?.step ?? 80;
+  highlightFriendlyRoute([from, ...path]);
   function advance(index, previous) {
     const position = path[index];
     if (!position || reducedMapMotion.matches) {
       clearStride();
       movingFriendly = null;
-      highlightFriendlyRoute([]);
       onComplete();
       return;
     }
@@ -1350,12 +1383,10 @@ function previewCaptureHere(cell, opener) {
 }
 
 function previewAction(cell, opener) {
-  const {x, y, base, facility} = cell;
+  const {x, y} = cell;
   const unit = game.activeUnit;
   const enemy = game.enemyAt(x, y);
   const strikes = game.previewAttack(enemy);
-  let path = [];
-  const destination = placeName(x, y);
   let verb;
   if (strikes.length) {
     const [hit, counter] = strikes;
@@ -1375,7 +1406,6 @@ function previewAction(cell, opener) {
   actionTitle.textContent = `${verb}を確認`;
   actionConfirm.textContent = `${verb}する`;
   pendingAction = {cell, unit, enemy: strikes.length ? enemy : null, opener};
-  highlightFriendlyRoute(path);
   cell.button.classList.add('action-pending');
   combatAudio.cue('open');
   actionDialog.showModal();
@@ -1414,11 +1444,9 @@ actionConfirm.addEventListener('click', (event) => {
   cell.button.classList.remove('action-pending');
   actionDialog.close();
   // Attacking from a staged tile completes that move first (including any capture there).
-  const moved = game.stagedMove ? commitStagedMove() : null;
+  const capture = game.stagedMove ? commitStagedMove() : null;
   const celebrate = () => {
-    if (!moved?.step) return;
-    flashMapTile(moved.cell, 'capture');
-    celebrateCapture(moved.step, 'friendly');
+    celebrateCapture(capture, 'friendly');
   };
   if (game.result) {
     restoreBoardFocus();
@@ -1466,13 +1494,14 @@ function commitStagedMove() {
   const capturedFactory = factory && factory.owner !== 'friendly';
   const previousCapture = game.friendlyCapture;
   game.confirmMove();
+  highlightFriendlyRoute([]);
   clearMapDetails();
   if (capturedFactory && factory.owner === 'friendly') selectedFactory = factory;
   saveProgress();
   const captured = game.capturedBy === 'friendly' || game.friendlyCapture !== previousCapture;
-  const step = captured ? {site: cell.facility, points: game.friendlyCapture?.points ?? 0,
+  const site = cell.facility ?? (cell.base && {x: cell.x, y: cell.y, kind: 'headquarters'});
+  return captured ? {site, points: game.friendlyCapture?.points ?? 0,
     completed: game.capturedBy === 'friendly' || !(game.friendlyCapture?.points > 0)} : null;
-  return {cell, step: captured ? step : null, captured};
 }
 
 function renderMoveConfirm(waiting) {
@@ -1504,18 +1533,18 @@ function renderMoveConfirm(waiting) {
 
 moveCommit.addEventListener('click', () => {
   if (!game.stagedMove || inputBlocked(true) || actionDialog.open) return;
-  const moved = commitStagedMove();
-  if (!moved.step) {
+  const capture = commitStagedMove();
+  if (!capture) {
     combatAudio.cue('confirm');
     sayOnMap('moveReady', {unit: game.activeUnit});
   }
   restoreBoardFocus();
-  if (moved.captured) flashMapTile(moved.cell, 'capture');
-  if (moved.step) celebrateCapture(moved.step, 'friendly');
+  celebrateCapture(capture, 'friendly');
 });
 
 function cancelStagedMove() {
   if (!game.stagedMove || inputBlocked(true) || actionDialog.open) return;
+  highlightFriendlyRoute([]);
   combatAudio.cue('cancel');
   game.cancelMove();
   clearMapDetails();
@@ -1549,7 +1578,6 @@ actionDialog.addEventListener('close', () => {
   const {button} = pendingAction.cell;
   clearMapDetails();
   pendingAction = undefined;
-  highlightFriendlyRoute([]);
   button.classList.remove('action-pending');
   render();
   button.focus({preventScroll: true});
@@ -1601,15 +1629,8 @@ function showEnemyChoice(stage, selected, detail) {
   }
 }
 
-function highlightEnemyRoute(path, destination) {
-  for (const tile of markedEnemyTiles) tile.classList.remove('enemy-route', 'enemy-destination', 'enemy-spawned');
-  markedEnemyTiles = path.map(tileAt);
-  for (const tile of markedEnemyTiles) tile.classList.add('enemy-route');
-  if (destination) {
-    const target = tileAt(destination);
-    markedEnemyTiles.push(target);
-    target.classList.add('enemy-destination');
-  }
+function highlightEnemyRoute(path) {
+  markedEnemyTiles = drawMapRoute(markedEnemyTiles, path, 'enemy');
 }
 
 function followEnemy(position) {
@@ -1620,9 +1641,15 @@ function followEnemy(position) {
 }
 
 function announceEnemyCapture(action, position) {
-  const captured = action?.captured || action?.cityCaptured || action?.factoryCaptured || action?.facility;
-  if (captured) sayOnMap('enemyCapture', {position, speaker: '味方監視班'});
-  return Boolean(captured);
+  if (!action) return;
+  const completed = Boolean(action.captured || action.cityCaptured || action.factoryCaptured || action.facility);
+  if (completed) sayOnMap('enemyCapture', {position, speaker: '味方監視班'});
+  if (game.scenario && (completed || action.capturing)) {
+    celebrateCapture({site: game.facilityAt(position.x, position.y), points: action.points ?? 0, completed}, 'enemy');
+  } else if (completed) {
+    flashMapTile(position, 'secured', '占領', 'enemy');
+    combatAudio.cue('capture-enemy');
+  }
 }
 
 function playEnemyAction(action, restoreFocus) {
@@ -1645,7 +1672,7 @@ function playEnemyAction(action, restoreFocus) {
       id, position, delay: fast ? 60 : mapUnitMotion[enemy.type.id].step,
     }))]
     : [{id, position: to, delay: fast ? 100 : 260}]);
-  highlightEnemyRoute(path, to);
+  highlightEnemyRoute([from, ...path]);
 
   function advance(index, previous = from) {
     const step = steps[index];
@@ -1673,14 +1700,7 @@ function playEnemyAction(action, restoreFocus) {
     }
     game.resolveEnemyAction(action);
     saveProgress();
-    const resolved = game.enemyActions.at(-1);
-    if (announceEnemyCapture(resolved, to)) {
-      flashMapTile(to, 'capture');
-      if (!game.scenario) combatAudio.cue(resolved.captured || resolved.cityCaptured || resolved.factoryCaptured ? 'capture-enemy' : 'capture-step');
-    }
-    if (game.scenario && (resolved?.captured || resolved?.facility)) {
-      celebrateCapture({site: game.facilityAt(to.x, to.y), points: 0, completed: true}, 'enemy');
-    }
+    announceEnemyCapture(game.enemyActions.at(-1), to);
     runEnemyTurn(restoreFocus);
   }
   advance(0);
@@ -1691,7 +1711,7 @@ function playEnemyProduction(order, restoreFocus) {
   openEnemyMenu('production', `敵の${facilityNames[factory.kind]}`,
     game.productionChoices(factory).map(({id, name, cost}) => ({id, label: name, cost})));
   showEnemyChoice('factory', null, `資金 ${currency.format(game.funds.enemy)}`);
-  highlightEnemyRoute([], factory);
+  highlightEnemyRoute([factory]);
   render();
   followEnemy(factory);
   portraitMode.schedule(() => {
@@ -1707,7 +1727,7 @@ function playEnemyProduction(order, restoreFocus) {
       render();
       tileAt(factory).classList.add('enemy-spawned');
       combatAudio.cue('produce', .4);
-      flashMapTile(factory, 'deploy');
+      flashMapTile(factory, 'deploy', '出撃', 'enemy');
       sayOnMap('enemyDeploy', {unit, side: 'enemy'});
       portraitMode.schedule(() => runEnemyTurn(restoreFocus), 320);
     }, 240);
@@ -1742,7 +1762,7 @@ function runEnemyTurn(restoreFocus = true) {
       const units = side === 'friendly' ? game.friendlyUnits : game.enemyUnits;
       const healed = units.find(candidate => candidate.name === unit);
       if (healed) {
-        flashMapTile(healed, 'heal', `+${amount} HP`);
+        flashMapTile(healed, 'heal', `+${amount} HP`, side);
         if (side === 'friendly') supported ??= healed;
       }
     }
@@ -2154,48 +2174,10 @@ function savedMatchExists(scenario = currentScenario) {
     return false;
   }
 }
-// The title scene is painted in code (scene-art.js, in a worker when possible) after the
-// title first appears, then the units are laid over it one per frame.
-const titleUnits = [
-  {id: 'bomber', team: 'enemy', x: 64, y: 17, w: 22, kind: 'fly far'},
-  {id: 'fighter', team: 'friendly', x: 11, y: 21, w: 30, kind: 'fly'},
-  {id: 'fighter', team: 'friendly', x: 38, y: 26.5, w: 22, kind: 'fly late'},
-  {id: 'destroyer', team: 'enemy', x: 66, y: 38.5, w: 20, kind: 'sail far'},
-  {id: 'battleship', team: 'friendly', x: 12, y: 34.5, w: 38, kind: 'sail'},
-  {id: 'tank', team: 'friendly', x: 10, y: 54, w: 40, kind: 'land'},
-  {id: 'infantry', team: 'friendly', x: 55, y: 61.5, w: 22, kind: 'land'},
-];
-let titleArtStarted = false;
-function paintTitleArt() {
-  if (titleArtStarted || !window.SceneArt) return;
-  titleArtStarted = true;
-  const art = document.getElementById('title-art');
-  const backdrop = document.getElementById('title-backdrop');
-  requestAnimationFrame(() => setTimeout(() => SceneArt.titleAsync(url => {
-    backdrop.addEventListener('load', () => {
-      art.classList.add('ready');
-      if (!window.UnitArt) return;
-      const add = index => {
-        const unit = titleUnits[index];
-        if (!unit) return;
-        const image = new Image();
-        image.className = `title-unit ${unit.kind}`;
-        image.alt = '';
-        image.style.cssText = `left:${unit.x}%;top:${unit.y}%;width:${unit.w}%`;
-        image.src = UnitArt.still(unit.id, unit.team);
-        art.append(image);
-        requestAnimationFrame(() => setTimeout(() => add(index + 1), 0));
-      };
-      add(0);
-    }, {once: true});
-    backdrop.src = url;
-  }), 0));
-}
 function showTitle() {
   fieldSpeech.clear();
   inspectedCell = null;
   renderTileDetails();
-  paintTitleArt();
   for (const dialog of [gameMenu, menuConfirm, guide, newMatchDialog]) if (dialog.open) dialog.close();
   const resumable = savedMatchExists() && crossingSave.status !== 'unreadable' && !game.result;
   titleResume.disabled = !resumable;
@@ -2278,6 +2260,7 @@ document.getElementById('menu-suspend').addEventListener('click', () => {
     return;
   }
   game.cancelMove();
+  highlightFriendlyRoute([]);
   gameMenu.close();
   render();
   showTitle();

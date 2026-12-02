@@ -12,7 +12,8 @@
     <link rel="stylesheet" href="./style.css?v=production-fit">
     <link rel="stylesheet" href="./combat.css?v=cinema-resonance">
     <link rel="stylesheet" href="./combat-fx.css?v=cinema-resonance">
-    <link rel="stylesheet" href="./battlefield.css?v=production-fit">
+    <link rel="stylesheet" href="./battlefield.css?v=strait">
+    <link rel="stylesheet" href="./presentation.css?v=strait">
     <script defer src="./coastal-scenario.js?v=coastal"></script>
     <script defer src="./map-generator.js?v=reach3"></script>
     <script defer src="./rules.js?v=tile-details"></script>
@@ -22,10 +23,10 @@
     <script defer src="./orientation.js?v=fx1"></script>
     <script defer src="./unit-art.js?v=cinema-resonance"></script>
     <script defer src="./scene-art.js?v=content2"></script>
-    <script defer src="./combat.js?v=cinema-resonance"></script>
-    <script defer src="./map-art.js?v=debug2b"></script>
+    <script defer src="./combat.js?v=strait"></script>
+    <script defer src="./map-art.js?v=strait"></script>
     <script defer src="./map-dialogue.js?v=1"></script>
-    <script defer src="./game.js?v=confirm-production"></script>
+    <script defer src="./game.js?v=strait"></script>
   </head>
   <body>
     <header class="masthead">
@@ -252,8 +253,7 @@
     </dialog>
     <dialog id="title-screen" class="title-screen" aria-labelledby="title-logo">
       <div class="title-scene" aria-hidden="true">
-        <span class="title-sun"></span><span class="title-ridge back"></span><span class="title-ridge"></span><span class="title-sea"></span>
-        <div class="title-art" id="title-art"><img class="title-backdrop" id="title-backdrop" alt=""></div>
+        <img class="title-backdrop" src="./assets/title-strait.webp" alt="" decoding="async" fetchpriority="high">
         <span class="title-shade"></span>
       </div>
       <div class="title-body">
@@ -345,6 +345,7 @@
             <div class="combat-atmosphere"></div>
             <div class="combat-embers"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
             <div class="formation ally"></div><div class="formation foe"></div>
+            <i class="combat-lock"></i>
             <div class="combat-volley"><i></i><i></i><i></i><b></b><b></b><b></b></div>
             <i class="combat-launch-wake"></i>
             <div class="combat-hit">
@@ -369,7 +370,11 @@
           </div>
           <i class="combat-swap" aria-hidden="true"></i>
           <i class="combat-flash" aria-hidden="true"></i><i class="combat-letterbox" aria-hidden="true"></i>
-          <div class="combat-versus" aria-hidden="true"><b class="versus-ally"></b><span>VS</span><b class="versus-foe"></b></div>
+          <div class="combat-versus" aria-hidden="true">
+            <div class="versus-card"><img alt="" decoding="async"><b class="versus-ally"></b></div>
+            <span>VS</span>
+            <div class="versus-card"><img alt="" decoding="async"><b class="versus-foe"></b></div>
+          </div>
           <div class="combat-outcome" id="combat-outcome" hidden>
             <div class="outcome-emblem" aria-hidden="true"></div>
             <div class="fireworks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
