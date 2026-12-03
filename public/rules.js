@@ -621,12 +621,6 @@ class BattleMap {
     return units.filter(unit => unit.hp > 0 && unit.carrier === carrier);
   }
 
-  #canBoard(passenger, carrier) {
-    if (!deployed(passenger) || !deployed(carrier) || passenger.moved || passenger.attacked || carrier.attacked
-      || passenger.readyTurn > this.turn || carrier.readyTurn > this.turn || distanceBetween(passenger, carrier) !== 1) return false;
-    return this.#hasCargoSpace(carrier, passenger);
-  }
-
   #hasCargoSpace(carrier, passenger) {
     const space = cargoSpace(carrier.type, passenger.type);
     if (!space) return false;
@@ -641,9 +635,38 @@ class BattleMap {
         && !occupied.some(unit => unit.x === x && unit.y === y));
   }
 
+  #boardingRoutes(passenger, roster, carriers = roster) {
+    const options = new Map();
+    if (!deployed(passenger) || passenger.type.domain !== land || passenger.type.transport
+      || passenger.moved || passenger.attacked || passenger.readyTurn > this.turn) return options;
+    const budget = passenger.type.movement;
+    const candidates = carriers.filter(carrier => deployed(carrier) && !carrier.attacked && carrier.readyTurn <= this.turn
+      && distanceBetween(passenger, carrier) <= budget && this.#hasCargoSpace(carrier, passenger));
+    if (!candidates.length) return options;
+    const allies = new Set(roster);
+    const foes = this.#occupiedExcept(passenger).filter(unit => !allies.has(unit));
+    const routes = this.#routes(passenger, foes, budget - 1, budget);
+    for (const carrier of candidates) {
+      // The transfer takes at least one point. From shore, a unit can transfer directly to a carrier over water.
+      const terrain = this.movementCost(passenger.type, carrier.x, carrier.y);
+      const entry = Number.isFinite(terrain) ? terrain : 1;
+      let approach;
+      for (const [dx, dy] of directions) {
+        const route = routes.get(`${carrier.x + dx},${carrier.y + dy}`);
+        if (route && route.cost + entry <= budget && route.cost < (approach?.cost ?? Infinity)) approach = route;
+      }
+      if (approach) options.set(carrier, {cost: approach.cost + entry, path: routeSteps(approach)});
+    }
+    return options;
+  }
+
+  boardingRoutes(passenger) {
+    if (this.result || this.enemyTurn || this.#staged || !this.friendlyUnits.includes(passenger)) return new Map();
+    return this.#boardingRoutes(passenger, this.friendlyUnits);
+  }
+
   boardingOptions(passenger) {
-    if (this.result || this.enemyTurn || this.#staged || !this.friendlyUnits.includes(passenger)) return [];
-    return this.friendlyUnits.filter(carrier => this.#canBoard(passenger, carrier));
+    return [...this.boardingRoutes(passenger).keys()];
   }
 
   unloadingTargets(carrier, passenger) {
@@ -659,7 +682,7 @@ class BattleMap {
   }
 
   boardUnit(passenger, carrier) {
-    if (!this.boardingOptions(passenger).includes(carrier)) return false;
+    if (!this.boardingRoutes(passenger).has(carrier)) return false;
     this.#board(passenger, carrier);
     this.activeUnit = carrier;
     this.selected = false;
@@ -954,12 +977,15 @@ class BattleMap {
     if (!action || phase?.action !== action) return [];
     phase.action = null;
     const {enemy, friendly, from, to, transport} = action;
-    Object.assign(enemy, to);
+    const boarding = transport?.kind === 'board'
+      && this.#boardingRoutes(enemy, this.enemyUnits, [transport.carrier]).has(transport.carrier);
+    if (transport?.kind === 'board' && !boarding) return [];
+    if (!boarding) Object.assign(enemy, to);
     let captured = false;
     let facility;
     let step = null;
     let transportRecord;
-    if (transport?.kind === 'board' && this.#canBoard(enemy, transport.carrier)) {
+    if (boarding) {
       this.#board(enemy, transport.carrier);
       transportRecord = {kind: 'board', unit: transport.carrier.name};
     } else if (transport?.kind === 'unload' && this.cargoOf(enemy).includes(transport.passenger)
@@ -1311,6 +1337,7 @@ class BattleMap {
         if (!canCapture(passenger.type) || !cargoSpace(type, passenger.type) || passenger.attacked
           || passenger.readyTurn > this.turn || (type.domain === land
             && distanceBetween(passenger, goals[0]) <= passenger.type.movement + 3)) continue;
+        if (this.#boardingRoutes(passenger, this.enemyUnits, [carrier]).has(carrier)) return action(from);
         for (const [dx, dy] of directions) {
           const route = getRoute(passenger.x + dx, passenger.y + dy);
           if (route && route.cost < (pickup?.cost ?? Infinity)) pickup = route;
@@ -1363,16 +1390,20 @@ class BattleMap {
     if (this.scenario) {
       if (enemy.type.transport) return this.#planTransport(enemy);
       const action = this.#planCoastalAction(enemy);
-      if (!canCapture(enemy.type) || action.friendly
+      if (enemy.type.domain !== land || action.friendly
         || this.canCaptureSite(enemy.type, this.facilityAt(action.to.x, action.to.y), 'enemy')) return action;
-      const carrier = this.enemyUnits.find(unit => {
-        if (!this.#canBoard(enemy, unit)) return false;
+      let pickup;
+      for (const [unit, route] of this.#boardingRoutes(enemy, this.enemyUnits)) {
         const goal = this.#transportGoals(unit.type, unit)[0];
-        return goal && (goal.island || distanceBetween(enemy, goal) > enemy.type.movement + 3);
-      });
-      if (carrier) return {...action, to: action.from, path: [], transport: {kind: 'board', carrier}};
-      const pickup = this.#shorePickupRoute(enemy);
-      return pickup ? {...action, to: {x: pickup.x, y: pickup.y}, path: routeSteps(pickup)} : action;
+        if (!goal || (!goal.island && distanceBetween(enemy, goal) <= enemy.type.movement + 3)) continue;
+        if (route.cost < (pickup?.route.cost ?? Infinity)) pickup = {carrier: unit, route};
+      }
+      if (pickup) {
+        const {carrier, route: {path}} = pickup;
+        return {...action, to: path.at(-1) ?? action.from, path, transport: {kind: 'board', carrier}};
+      }
+      const shore = canCapture(enemy.type) && this.#shorePickupRoute(enemy);
+      return shore ? {...action, to: {x: shore.x, y: shore.y}, path: routeSteps(shore)} : action;
     }
     const from = {x: enemy.x, y: enemy.y};
     const {type} = enemy;

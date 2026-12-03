@@ -67,6 +67,38 @@ test('輸送艦は歩兵系2部隊か車両1部隊、港でも水上や占有マ
   assert.equal(roundTrip(vehicleGame).friendlyUnits[1].carrier.type.id, 'landingcraft');
 });
 
+test('搭乗経路は移動力と占有を守り、経路上の施設を占領せず1回で搭乗する', () => {
+  const game = coastalUnits([savedUnit('infantry', 7, 7), savedUnit('apc', 10, 7),
+    savedUnit('scout', 8, 7), savedUnit('apc', 11, 7)]);
+  const [passenger, carrier, ally, distant] = game.friendlyUnits;
+  const before = game.crossingSnapshot();
+  assert.deepEqual(game.boardingRoutes(passenger).get(carrier), {cost: 3, path: [{x: 8, y: 7}, {x: 9, y: 7}]});
+  assert.deepEqual(game.crossingSnapshot(), before);
+  assert.ok(!game.boardingRoutes(passenger).has(distant));
+  const blocker = coastalUnits([savedUnit('infantry', 7, 7), savedUnit('apc', 10, 7)], [savedUnit('scout', 8, 7)]);
+  assert.deepEqual(blocker.boardingOptions(blocker.activeUnit), []);
+  assert.ok(game.boardUnit(passenger, carrier));
+  assert.equal(game.friendlyAt(8, 7), ally);
+  assert.equal(game.friendlyAt(9, 7), undefined);
+  assert.equal(roundTrip(game).friendlyUnits[0].carrier.type.id, 'apc');
+
+  const coast = coastalUnits([savedUnit('infantry', 10, 7), savedUnit('transportheli', 10, 5)]);
+  const [infantry, heli] = coast.friendlyUnits;
+  assert.deepEqual(coast.boardingRoutes(infantry).get(heli).path, [{x: 10, y: 6}]);
+  assert.ok(coast.boardUnit(infantry, heli));
+  assert.equal(coast.facilityAt(10, 6).owner, 'neutral');
+});
+
+test('地上車両は港まで走って海上の輸送艦に乗れ、陸上部隊は水域を歩いてヘリに向かえない', () => {
+  const game = coastalUnits([savedUnit('tank', 4, 3), savedUnit('landingcraft', 4, 1)]);
+  const [tank, ship] = game.friendlyUnits;
+  assert.deepEqual(game.boardingRoutes(tank).get(ship), {cost: 2, path: [{x: 4, y: 2}]});
+  assert.ok(game.boardUnit(tank, ship));
+
+  const helicopterGame = coastalUnits([savedUnit('infantry', 4, 2), savedUnit('transportheli', 4, 0)]);
+  assert.deepEqual(helicopterGame.boardingOptions(helicopterGame.activeUnit), []);
+});
+
 test('輸送ヘリは海上を越えるが、降車は地上のみで搭乗直後の占領は発生しない', () => {
   const game = coastalUnits([savedUnit('transportheli', 6, 2), savedUnit('antitank', 5, 2), savedUnit('scout', 4, 2)]);
   const [helicopter, passenger, scout] = game.friendlyUnits;
@@ -155,4 +187,29 @@ test('CPUは輸送艦で離島に上陸し、降車直前の中断・再開で�
     if (!landed) game.finishEnemyTurn();
   }
   assert.ok(landed, '11手番以内に輸送艦から降車できる');
+});
+
+test('CPU歩兵と車両は同じ手番に移動して搭乗し、予告からの再開でも重複しない', () => {
+  const coastal = new BattleMap('coastal').crossingSnapshot();
+  coastal.enemyUnits = [savedUnit('apc', 21, 7), savedUnit('infantry', 23, 7)];
+  const islands = BattleMap.newMatch('coastal', 1).crossingSnapshot();
+  islands.enemyUnits = [savedUnit('landingcraft', 32, 25), savedUnit('tank', 30, 24)];
+  for (const snapshot of [coastal, islands]) {
+    const game = BattleMap.fromCrossingSnapshot(snapshot);
+    assert.ok(game.beginEnemyTurn());
+    const carrierOrder = game.prepareEnemyAction();
+    assert.deepEqual(carrierOrder.path, []);
+    game.resolveEnemyAction(carrierOrder);
+    const action = game.prepareEnemyAction();
+    assert.equal(action.transport.kind, 'board');
+    assert.ok(action.path.length);
+    const resumed = roundTrip(game);
+    const next = resumed.prepareEnemyAction();
+    assert.deepEqual(next, action);
+    game.resolveEnemyAction(action);
+    resumed.resolveEnemyAction(next);
+    assert.deepEqual(resumed.crossingSnapshot(), game.crossingSnapshot());
+    assert.deepEqual(game.cargoOf(action.transport.carrier), [action.enemy]);
+    assert.equal(resumed.prepareEnemyAction(), null);
+  }
 });

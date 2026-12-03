@@ -463,6 +463,48 @@ const combatAudio = (() => {
       return finish('move', .06);
     }
 
+    if (stage === 'transport') {
+      const cue = {
+        'apc-board': () => {
+          whoosh(0, .23, 530, 220, .38);
+          metal(.13, .62, 1.25);
+          metal(.34, .84, .85);
+        },
+        'apc-unload': () => {
+          metal(0, .66, .78);
+          whoosh(.05, .29, 280, 1100, .46);
+          noise({at: .28, dur: .19, amp: .72, f: [920, 330], q: .8, decay: 14});
+          metal(.39, .48, 1.22);
+        },
+        'transportheli-board': () => {
+          tone({dur: .49, amp: .61, f: [152, 170], wave: 'triangle', tremolo: 21, attack: .07, decay: 4});
+          whoosh(.05, .42, 720, 320, .55);
+          metal(.39, .52, 1.3);
+        },
+        'transportheli-unload': () => {
+          tone({dur: .66, amp: .76, f: [160, 104], wave: 'triangle', tremolo: 24, attack: .09, decay: 3});
+          for (let i = 0; i < 7; i++) {
+            noise({at: i * .08, dur: .11, amp: .44, f: [790 + 44 * i, 410], q: .8, decay: 12});
+          }
+          noise({at: .47, dur: .18, amp: .62, f: [1300, 560], q: .7, decay: 16});
+        },
+        'landingcraft-board': () => {
+          noise({dur: .52, amp: .52, f: [910, 450], q: .8, attack: .08, decay: 4});
+          metal(.11, .53, .68);
+          metal(.41, .88, .62);
+        },
+        'landingcraft-unload': () => {
+          whoosh(0, .42, 240, 660, .64);
+          metal(.16, .86, .53);
+          noise({at: .29, dur: .44, amp: .84, f: [1820, 580], q: .7, attack: .04, decay: 7});
+          tone({at: .32, dur: .27, amp: .44, f: [178, 76], wave: 'triangle', decay: 8});
+        },
+      }[rest];
+      if (!cue) return new Float32Array(0);
+      cue();
+      return finish('move', .06);
+    }
+
     const ui = {
       select: () => notes([86, 93], {step: .05, amp: .3, decay: 18}),
       inspect: () => notes([90], {step: .04, amp: .22, decay: 30}),
@@ -708,7 +750,8 @@ const combatAudio = (() => {
     schedule(work);
   }
   const common = ['select', 'inspect', 'confirm', 'cancel', 'error', 'open', 'close', 'turn-friendly', 'turn-enemy',
-    'move-foot', 'move-vehicle', 'move-air', 'move-sea', 'capture-step', 'capture-friendly', 'capture-enemy', 'produce', 'heal'];
+    'move-foot', 'move-vehicle', 'move-air', 'move-sea', 'capture-step', 'capture-friendly', 'capture-enemy', 'produce', 'heal',
+    ...['apc', 'transportheli', 'landingcraft'].flatMap(id => ['board', 'unload'].map(order => `transport-${id}-${order}`))];
 
   function play(kind, pan = 0, {at = 0, gain: level = 1, minor = false} = {}) {
     if (!enabled || document.hidden || context?.state !== 'running') return;

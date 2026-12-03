@@ -318,6 +318,121 @@ html:is(.portrait-blocked, .combat-open) .map-stride::after { animation-play-sta
 @keyframes unit-frames { to { background-position-x: 100%; } }
 @keyframes stride-wake { from { opacity: 0; } 45% { opacity: .92; } to { opacity: 0; transform: translateX(calc(-1 * var(--wake-distance, 8px) * var(--facing))); } }
 @keyframes map-pulse { from { opacity: .92; transform: scale(.78); } 30% { opacity: .7; } to { opacity: 0; transform: scale(1.09); } }
+.tile:has(> .transport-transfer) { z-index: 3; }
+.tile:has(> .transport-transfer[data-order="unload"]) > :is(img, .map-idle) { visibility: hidden; }
+.transport-transfer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  --approach-height: 0%;
+  --transfer-light: #ffe0a2;
+  --transfer-animation: transport-unload;
+}
+.transport-transfer[data-order="board"] { --transfer-animation: transport-board; }
+.transport-transfer[data-domain="air"] { --transfer-light: #d2fafa; }
+.transport-transfer[data-domain="air"][data-order="unload"] { --approach-height: -30%; }
+.transport-transfer[data-domain="sea"] { --transfer-light: #bafaff; }
+.transport-transfer > img,
+[data-mobile-field] .board.art-ready .tile .transport-transfer > img {
+  position: absolute;
+  left: 14%;
+  right: auto;
+  bottom: 10%;
+  width: 72%;
+  height: 80%;
+  filter: drop-shadow(1px 3px 2px #18232a88);
+  animation: var(--transfer-animation) var(--transfer-duration) cubic-bezier(.24,.6,.26,1) both;
+}
+.transport-transfer > i {
+  position: absolute;
+  inset: 46% 9% 8%;
+  background: radial-gradient(circle at 15% 65%, #fff0c5 0 6%, transparent 9%),
+    radial-gradient(circle at 80% 70%, #e2b665 0 9%, transparent 13%),
+    repeating-linear-gradient(103deg, #23252a 0 2px, #ccb180 3px 5px);
+  clip-path: polygon(26% 0, 74% 0, 100% 100%, 0 100%);
+  animation: transport-ramp var(--transfer-duration) ease-out both;
+}
+.transport-transfer[data-domain="air"] > i {
+  inset: 29% 2% 7%;
+  border-radius: 50%;
+  clip-path: none;
+  background: repeating-radial-gradient(ellipse, transparent 0 8%, #ddfaffba 10% 12%, transparent 15% 19%);
+  animation-name: transport-wash;
+}
+.transport-transfer[data-domain="sea"] > i {
+  background: repeating-linear-gradient(95deg, #306e87 0 3px, #a8e5e9 3px 5px),
+    #1b4b61;
+  box-shadow: 0 0 10px #bcf8ff;
+}
+.transport-transfer[data-domain="sea"]::after {
+  content: "";
+  position: absolute;
+  inset: 66% 7% 8%;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse at 16% 50%, #ddfbff 0 8%, transparent 11%),
+    radial-gradient(ellipse at 81% 32%, #e1fdff 0 10%, transparent 13%),
+    radial-gradient(ellipse at 37% 75%, #78d8f3 0 11%, transparent 13%);
+  animation: transport-wash var(--transfer-duration) ease-out both;
+}
+.transport-transfer[data-domain="air"][data-order="unload"]::after {
+  content: "";
+  position: absolute;
+  top: 1%;
+  bottom: 41%;
+  left: 49%;
+  border-left: 1px dashed #dcf4f8;
+  transform: translate(calc(var(--transfer-x) * .25), calc(var(--transfer-y) * .25));
+  animation: transport-line var(--transfer-duration) linear both;
+}
+.transport-transfer > b {
+  position: absolute;
+  left: 50%;
+  bottom: 72%;
+  padding: 2px 5px;
+  border: 1px solid var(--transfer-light);
+  border-radius: 4px;
+  color: var(--transfer-light);
+  background: #112a34;
+  font-size: 11px;
+  white-space: nowrap;
+  animation: transport-label var(--transfer-duration) ease-out both;
+}
+@keyframes transport-board {
+  from { transform: translate(var(--transfer-x), var(--transfer-y)); }
+  72% { opacity: 1; }
+  to { opacity: 0; transform: scale(.42); }
+}
+@keyframes transport-unload {
+  from { opacity: .4; transform: translate(var(--transfer-x), calc(var(--transfer-y) + var(--approach-height))) scale(.55); }
+  75% { transform: translateY(1px) scale(1.05,.93); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes transport-ramp {
+  from { opacity: 0; transform: scaleY(.08); transform-origin: top; }
+  33%, 65% { opacity: .9; transform: scaleY(1); transform-origin: top; }
+  to { opacity: 0; }
+}
+@keyframes transport-wash {
+  from { opacity: .9; transform: scale(.35); }
+  to { opacity: 0; transform: scale(1.45); }
+}
+@keyframes transport-label {
+  from { opacity: 0; transform: translate(-50%, 6px); }
+  22%, 70% { opacity: 1; }
+  to { opacity: 0; transform: translate(-50%, -6px); }
+}
+@keyframes transport-line {
+  from, 65% { opacity: .9; }
+  to { opacity: 0; }
+}
+html.portrait-blocked .transport-transfer > *,
+html.portrait-blocked .transport-transfer::after { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .transport-transfer { display: none; }
+  .tile:has(> .transport-transfer[data-order="unload"]) > :is(img, .map-idle) { visibility: visible; }
+}
 .field-dialog {
   width: min(470px, 100% - 24px);
   max-height: calc(100dvh - 26px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
