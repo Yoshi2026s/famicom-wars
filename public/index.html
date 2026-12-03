@@ -9,10 +9,10 @@
     <link rel="apple-touch-icon" sizes="180x180" href="./assets/home-icon-180.png">
     <link rel="icon" type="image/png" sizes="192x192" href="./assets/home-icon-192.png">
     <link rel="manifest" href="./manifest.webmanifest">
-    <link rel="stylesheet" href="./style.css?v=tactical-readability">
+    <link rel="stylesheet" href="./style.css?v=production-sites">
     <link rel="stylesheet" href="./combat.css?v=unit-effects">
     <link rel="stylesheet" href="./combat-fx.css?v=unit-effects">
-    <link rel="stylesheet" href="./battlefield.css?v=staged-move-route">
+    <link rel="stylesheet" href="./battlefield.css?v=production-sites">
     <link rel="stylesheet" href="./presentation.css?v=field-polish">
     <link rel="stylesheet" href="./combat-cinematic.css?v=field-polish">
     <link rel="stylesheet" href="./unit-combat-effects.css?v=transport">
@@ -29,7 +29,7 @@
     <script defer src="./combat.js?v=field-polish"></script>
     <script defer src="./map-art.js?v=engagement"></script>
     <script defer src="./map-dialogue.js?v=1"></script>
-    <script defer src="./game.js?v=staged-move-route"></script>
+    <script defer src="./game.js?v=production-sites"></script>
   </head>
   <body>
     <header class="masthead">
@@ -105,6 +105,7 @@
             <button type="button" class="detail-open" id="field-detail" aria-controls="unit-detail">詳細</button>
             <p class="field-funds">資金 <b id="field-funds"></b></p>
           </div>
+          <p class="production-receipt" id="production-receipt" role="status" aria-atomic="true" hidden></p>
           <section class="map-tile-info" id="map-tile-info" aria-labelledby="tile-details-title" hidden>
             <div class="tile-details" id="tile-details" role="group" aria-labelledby="tile-details-title" aria-describedby="tile-details-position" tabindex="0" hidden>
               <div class="tile-details-heading">
@@ -194,6 +195,7 @@
                 <h3 id="production-title"><span id="production-title-kind">ユニット生産</span></h3>
                 <span>資金 <b id="production-funds"></b></span>
               </div>
+              <p class="production-ready-count" id="production-ready-count" hidden></p>
               <div class="factory-picker" id="factory-picker" role="group" aria-label="生産する施設" hidden></div>
               <label class="production-site" id="production-site" hidden>
                 生産施設 <select id="production-site-select"></select>
@@ -203,7 +205,7 @@
               <div class="production-choices"></div>
             </section>
             <div class="orders-actions" id="orders-actions">
-              <button class="production-launch" id="production-launch" type="button" aria-haspopup="dialog" aria-controls="production-dialog" hidden>ユニット生産</button>
+              <button class="production-launch" id="production-launch" type="button" aria-haspopup="dialog" aria-controls="production-dialog" hidden>ユニット生産<small id="production-launch-count" aria-hidden="true" hidden></small></button>
               <button id="end" class="end" type="button"><span id="end-label">ターン終了</span><span aria-hidden="true">→</span></button>
             </div>
             <button id="replay" class="replay primary" type="button" hidden>もう一度対戦する</button>
@@ -344,7 +346,7 @@
       <ol>
         <li>味方部隊を選び、印のあるマスで移動や占領を確認します。同じ味方をもう一度選ぶと選択を解除できます。</li>
         <li>「攻撃」の印がある敵を選ぶとダメージを確認できます。攻撃を受けた側が生き残り、反撃できる場合は、被弾後のHPで1回反撃します。</li>
-        <li>「生産」の印がある施設か「ユニット生産」を選びます。移動の印がある施設は、選ぶと移動確認に進みます。その施設で生産するには、部隊の選択を解除してから施設を選びます。生産を確定するとウィンドウが閉じます。各施設では1ターンに1部隊を生産でき、出撃は次のターンです。</li>
+        <li>「生産」の印がある施設か「ユニット生産」を選びます。一覧には生産可能な施設が先に並びます。移動の印がある施設で生産するには、部隊の選択を解除してから施設を選びます。確定するとウィンドウが閉じ、生産した部隊と費用が盤面下に表示されます。各施設では1ターンに1部隊を生産でき、部隊は次のターンから行動できます。</li>
         <li>「ターン終了」の確認では、行動できる部隊の数を確認し、その部隊へ移れます。「ターン終了」を選ぶと敵の手番になります。敵本拠地を歩兵・対戦車兵で占領するか、敵部隊を全滅させると勝利です。</li>
       </ol>
       <h3>湾岸の攻防</h3>

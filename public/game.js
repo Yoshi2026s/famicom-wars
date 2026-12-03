@@ -85,6 +85,9 @@ const compactControls = window.matchMedia('(max-width: 720px)');
 const productionCatalog = document.querySelector('.production-choices');
 const guide = document.getElementById('guide');
 const productionStatus = document.getElementById('production-status');
+const productionReadyCount = document.getElementById('production-ready-count');
+const productionLaunchCount = document.getElementById('production-launch-count');
+const productionReceipt = document.getElementById('production-receipt');
 const factoryLegend = document.getElementById('factory-legend');
 const factoryPicker = document.getElementById('factory-picker');
 const productionSite = document.getElementById('production-site');
@@ -515,25 +518,51 @@ function announceTurn(side, onComplete) {
   }, 700);
 }
 
-let productionNotice = '';
-productionDialog.addEventListener('close', () => {
-  if (productionDialog.open) return;
-  productionNotice = '';
-});
+const productionStateLabels = {ready: '生産可能', used: '生産済み', occupied: '部隊あり',
+  insufficient: '資金不足', limit: '出撃上限', waiting: '敵の手番', unavailable: '利用不可'};
+
+function renderProductionReceipt(owned) {
+  let text = '';
+  if (!game.result && !game.enemyTurn && !game.stagedMove && !movingFriendly) {
+    const purchases = new Map(owned.filter(site => site.production?.turn === game.turn)
+      .map(site => [site.production.unit, site]));
+    const unit = game.friendlyUnits.findLast(unit => purchases.has(unit.name));
+    const site = purchases.get(unit?.name);
+    if (site) text = `${siteLabel(site)}で${unit.name}を生産（−${currency.format(site.production.cost)}）。次のターンから行動できます。`;
+  }
+  if (productionReceipt.textContent !== text) productionReceipt.textContent = text;
+  setHidden(productionReceipt, !text);
+}
+
 function renderProduction() {
   const owned = game.productionSites.filter(factory => factory.owner === 'friendly');
-  if (!owned.includes(selectedFactory)) selectedFactory = owned.find(site => game.productionStatus(site) === 'ready') ?? owned[0];
+  const statusBySite = new Map(owned.map(site => [site, game.productionStatus(site)]));
+  const ready = owned.filter(site => statusBySite.get(site) === 'ready');
+  const unavailable = owned.filter(site => statusBySite.get(site) !== 'ready');
+  if (!statusBySite.has(selectedFactory)) selectedFactory = ready[0] ?? owned[0];
+  const showCount = !game.result && !game.enemyTurn && !game.stagedMove && !movingFriendly;
+  const readyLabel = `生産可能 ${ready.length}施設`;
+  for (const count of [productionReadyCount, productionLaunchCount]) {
+    if (count.textContent !== readyLabel) count.textContent = readyLabel;
+    setHidden(count, !showCount);
+  }
+  productionLaunch.setAttribute('aria-label', showCount ? `ユニット生産。生産可能な施設は${ready.length}か所` : 'ユニット生産');
   const mapFactory = productionOrigin?.cell;
   const chooseSite = owned.length > 1 && !mapFactory;
   const inDialog = productionControls.parentElement === productionDialog;
   factoryPicker.hidden = !chooseSite || inDialog;
   productionSite.hidden = !chooseSite || !inDialog;
   if (!productionSite.hidden) {
-    const states = {used: '生産済み', occupied: '部隊あり', insufficient: '資金不足', limit: '出撃上限'};
-    productionSiteSelect.replaceChildren(...owned.map(site => {
-      const state = states[game.productionStatus(site)];
-      const label = siteLabel(site) + (state ? `（${state}）` : '');
-      return new Option(label, `${site.x},${site.y}`, false, site === selectedFactory);
+    const groups = [[productionStateLabels.ready, ready], ['現在は生産できない施設', unavailable]];
+    productionSiteSelect.replaceChildren(...groups.filter(([, sites]) => sites.length).map(([label, sites]) => {
+      const group = document.createElement('optgroup');
+      group.label = label;
+      group.append(...sites.map(site => {
+        const state = statusBySite.get(site);
+        const name = siteLabel(site) + (state === 'ready' ? '' : `（${productionStateLabels[state]}）`);
+        return new Option(name, `${site.x},${site.y}`, false, site === selectedFactory);
+      }));
+      return group;
     }));
   }
   for (const {factory, icon, owner, button} of factoryEntries) {
@@ -542,17 +571,23 @@ function renderProduction() {
     owner.textContent = `${ownerNames[factory.owner]}${facilityNames[factory.kind]}`;
     button.hidden = factory.owner !== 'friendly';
     if (!button.hidden) {
-      // Sites that already produced (or are blocked) this turn are marked so the next one is easy to find.
-      const state = game.productionStatus(factory);
-      button.textContent = siteLabel(factory);
+      const state = statusBySite.get(factory);
+      const name = siteLabel(factory);
+      button.textContent = name;
       button.dataset.state = state;
-      if (state === 'used') button.setAttribute('aria-label', `${siteLabel(factory)}（生産済み）`);
-      else button.removeAttribute('aria-label');
+      if (state === 'ready') button.removeAttribute('aria-label');
+      else button.setAttribute('aria-label', `${name}（${productionStateLabels[state]}）`);
     }
     button.setAttribute('aria-pressed', String(factory === selectedFactory));
   }
+  if (!factoryPicker.hidden) {
+    const buttons = new Map(factoryEntries.map(({factory, button}) => [factory, button]));
+    const ordered = [...ready, ...unavailable].map(site => buttons.get(site));
+    const visible = [...factoryPicker.children].filter(button => !button.hidden);
+    if (ordered.some((button, index) => button !== visible[index])) factoryPicker.append(...ordered);
+  }
   document.getElementById('production-title-kind').textContent = selectedFactory ? siteLabel(selectedFactory) : 'ユニット生産';
-  const status = game.productionStatus(selectedFactory);
+  const status = statusBySite.get(selectedFactory) ?? 'unavailable';
   const purchase = selectedFactory?.production;
   const labels = {
     ready: '1ターンに1部隊を生産できます。',
@@ -563,8 +598,7 @@ function renderProduction() {
     insufficient: '生産に必要な資金が足りません。',
     limit: `出撃できる上限（${fleetLimit}部隊）に達しました。`,
   };
-  if (status !== 'ready') productionNotice = '';
-  const note = productionNotice || labels[status];
+  const note = labels[status];
   if (productionStatus.textContent !== note) productionStatus.textContent = note;
   document.getElementById('production-funds').textContent = currency.format(game.funds.friendly);
   const choices = game.productionChoices(selectedFactory);
@@ -584,13 +618,13 @@ function renderProduction() {
     }
     button.setAttribute('aria-disabled', String(!canBuy));
   }
+  renderProductionReceipt(owned);
 }
 
 productionSiteSelect.addEventListener('change', () => {
   if (portraitMode.blocked) return;
   const [x, y] = productionSiteSelect.value.split(',').map(Number);
   selectedFactory = game.productionSiteAt(x, y);
-  productionNotice = '';
   renderProduction();
 });
 
@@ -614,17 +648,22 @@ function produceUnit(type, site) {
     const owned = game.productionSites.filter(other => other.owner === 'friendly');
     const start = owned.indexOf(site);
     const next = [...owned.slice(start + 1), ...owned.slice(0, start)].find(other => game.productionStatus(other) === 'ready');
-    if (next) {
-      selectedFactory = next;
-      productionNotice = `${siteLabel(site)}で${unit.name}を生産しました（−${currency.format(site.production.cost)}）。続けて${siteLabel(next)}で生産できます。`;
-    }
+    if (next) selectedFactory = next;
   }
   saveProgress();
-  const opened = productionDialog.open;
-  if (opened) productionDialog.close();
+  if (productionDialog.open) {
+    productionOrigin = undefined;
+    productionDialog.close();
+    positionProductionControls();
+  }
+  clearMapDetails();
   render();
-  if (opened) revealTile(tileAt(unit));
-  flashMapTile(unit, 'deploy', '出撃');
+  const tile = tileAt(unit);
+  setBoardTabStop(tile);
+  tile.focus({preventScroll: true});
+  revealTile(tile);
+  if (!mobileField) tile.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  flashMapTile(unit, 'deploy', '生産');
   sayOnMap('deploy', {unit});
 }
 
@@ -689,7 +728,6 @@ function buildFactories() {
     button.addEventListener('click', () => {
       if (portraitMode.blocked) return;
       selectedFactory = factory;
-      productionNotice = '';
       renderProduction();
     });
     factoryPicker.append(button);
