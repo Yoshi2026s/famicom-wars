@@ -23,13 +23,33 @@ test('仮の移動はキャンセルすると元の位置・未行動・選択�
   const before = game.crossingSnapshot();
   assert.equal(game.stageMove(x, y), true);
   assert.deepEqual([unit.x, unit.y, unit.moved, game.selected], [x, y, true, false]);
-  assert.deepEqual(game.stagedMove, {unit, from});
+  assert.equal(game.stagedMove.unit, unit);
+  assert.deepEqual(game.stagedMove.from, from);
   assert.deepEqual(game.crossingSnapshot(), before, '確定前の保存は移動前の状態');
   assert.equal(game.stageMove(x, y), false, '二重に仮移動しない');
   assert.equal(game.cancelMove(), true);
   assert.deepEqual([unit.x, unit.y, unit.moved, game.selected, game.stagedMove], [from.x, from.y, false, true, null]);
   assert.deepEqual(game.crossingSnapshot(), before);
   assert.equal(game.cancelMove(), false);
+});
+
+test('仮移動は実際の経路と地形を含めた消費移動力を保持する', () => {
+  const game = new BattleMap('coastal');
+  const scout = game.friendlyAt(4, 9);
+  game.choose(4, 9);
+  const before = game.crossingSnapshot();
+  assert.ok(game.stageMove(7, 9));
+  const {unit, from, cost, path} = game.stagedMove;
+  assert.equal(unit, scout);
+  assert.deepEqual(from, {x: 4, y: 9});
+  assert.deepEqual(path, [{x: 5, y: 9}, {x: 6, y: 9}, {x: 7, y: 9}]);
+  assert.equal(cost, 4);
+  assert.equal(cost, path.reduce((sum, step) => sum + game.movementCost(unit.type, step.x, step.y), 0));
+  const resumed = roundTrip(game.crossingSnapshot());
+  assert.deepEqual(resumed.crossingSnapshot(), before);
+  assert.equal(resumed.stagedMove, null);
+  assert.ok(game.confirmMove());
+  assert.equal(game.stagedMove, null);
 });
 
 test('仮の移動は確定して初めて占領が進み、保存と再開に反映される', () => {

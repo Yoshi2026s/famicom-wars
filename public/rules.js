@@ -835,14 +835,17 @@ class BattleMap {
   /** The move made with stageMove that still waits for confirmMove or cancelMove. */
   get stagedMove() {
     const staged = this.#staged;
-    return staged ? {unit: staged.unit, from: {x: staged.x, y: staged.y}} : null;
+    return staged ? {unit: staged.unit, from: {x: staged.x, y: staged.y}, cost: staged.cost, path: staged.path} : null;
   }
 
   /** Moves the active unit without taking the tile yet, so the move can still be cancelled. */
   stageMove(x, y) {
-    if (this.result || this.enemyTurn || this.#staged || !this.canMoveTo(x, y)) return false;
+    if (this.#staged || !Number.isInteger(x) || !Number.isInteger(y)) return false;
+    const route = this.movementTargets().get(`${x},${y}`);
+    if (!route) return false;
     const unit = this.activeUnit;
-    this.#staged = {unit, x: unit.x, y: unit.y};
+    const path = Object.freeze(routeSteps(route).map(step => Object.freeze(step)));
+    this.#staged = {unit, x: unit.x, y: unit.y, cost: route.cost, path};
     unit.x = x;
     unit.y = y;
     unit.moved = true;
