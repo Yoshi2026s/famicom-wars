@@ -12,24 +12,24 @@
     <link rel="stylesheet" href="./style.css?v=naval-objectives">
     <link rel="stylesheet" href="./combat.css?v=unit-effects">
     <link rel="stylesheet" href="./combat-fx.css?v=unit-effects">
-    <link rel="stylesheet" href="./battlefield.css?v=engagement">
+    <link rel="stylesheet" href="./battlefield.css?v=transport">
     <link rel="stylesheet" href="./presentation.css?v=engagement">
     <link rel="stylesheet" href="./combat-cinematic.css?v=engagement">
-    <link rel="stylesheet" href="./unit-combat-effects.css?v=unit-effects">
+    <link rel="stylesheet" href="./unit-combat-effects.css?v=transport">
     <script defer src="./coastal-scenario.js?v=coastal"></script>
-    <script defer src="./map-generator.js?v=naval-objectives"></script>
-    <script defer src="./rules.js?v=naval-objectives"></script>
+    <script defer src="./map-generator.js?v=transport"></script>
+    <script defer src="./rules.js?v=transport"></script>
     <script defer src="./crossing-save.js?v=coastal"></script>
-    <script defer src="./combat-audio.js?v=unit-effects"></script>
+    <script defer src="./combat-audio.js?v=transport"></script>
     <script defer src="./music.js?v=cinema-resonance"></script>
     <script defer src="./orientation.js?v=fx1"></script>
-    <script defer src="./unit-art.js?v=cinema-resonance"></script>
+    <script defer src="./unit-art.js?v=transport"></script>
     <script defer src="./scene-art.js?v=content2"></script>
-    <script defer src="./unit-combat-effects.js?v=unit-effects"></script>
-    <script defer src="./combat.js?v=unit-effects"></script>
+    <script defer src="./unit-combat-effects.js?v=transport"></script>
+    <script defer src="./combat.js?v=transport"></script>
     <script defer src="./map-art.js?v=engagement"></script>
     <script defer src="./map-dialogue.js?v=1"></script>
-    <script defer src="./game.js?v=engagement"></script>
+    <script defer src="./game.js?v=transport"></script>
   </head>
   <body>
     <header class="masthead">
@@ -76,6 +76,15 @@
               <span id="enemy-preview-detail"></span>
             </div>
             <ul id="enemy-preview-choices" class="enemy-preview-choices" aria-label="敵の選択"></ul>
+          </section>
+          <section class="transport-controls" id="transport-controls" aria-label="部隊の輸送" hidden>
+            <p id="transport-status" role="status" aria-atomic="true"></p>
+            <div class="transport-buttons">
+              <button type="button" id="transport-board" hidden>乗せる</button>
+              <button type="button" id="transport-unload" hidden>降ろす</button>
+              <div id="transport-passengers" role="group" aria-label="降ろす部隊" hidden></div>
+              <button type="button" id="transport-cancel" hidden>キャンセル</button>
+            </div>
           </section>
           <p class="map-scroll-note" id="map-scroll-note" hidden>スクロールするか、「全体図」で表示位置を選べます。</p>
           <div class="map-viewport">
@@ -163,7 +172,7 @@
             <div class="unit-details">
               <h3 id="unit-name">歩兵</h3>
               <p class="unit-trait" id="unit-trait" hidden></p>
-              <dl><div><dt>現在地</dt><dd id="position"></dd></div><div><dt>地形</dt><dd id="unit-terrain"></dd></div><div><dt>移動力</dt><dd><b id="unit-movement"></b></dd></div><div><dt>射程</dt><dd><b id="unit-range"></b><span> マス</span></dd></div></dl>
+              <dl><div><dt>現在地</dt><dd id="position"></dd></div><div><dt>地形</dt><dd id="unit-terrain"></dd></div><div><dt>移動力</dt><dd><b id="unit-movement"></b></dd></div><div><dt>射程</dt><dd><b id="unit-range"></b><span id="unit-range-suffix"> マス</span></dd></div></dl>
             </div>
           </section>
           <section class="orders" aria-labelledby="orders-title">
@@ -222,6 +231,8 @@
           <button type="button" data-jump="unit">操作中の部隊</button>
           <button type="button" data-jump="enemy">敵本拠地</button>
           <button type="button" data-jump="platform" hidden>洋上油田</button>
+          <button type="button" data-jump="west-island" hidden>西の離島</button>
+          <button type="button" data-jump="east-island" hidden>東の離島</button>
         </div>
       </div>
     </dialog>
@@ -310,10 +321,13 @@
         <li>「ターン終了」を押し、確認で「ターン終了」を選ぶと敵の手番になります。敵本拠地を歩兵・対戦車兵で占領するか、敵部隊を全滅させると勝利です。</li>
       </ol>
       <h3>湾岸の攻防</h3>
-      <p>マップは新しい対戦ごとに40列×26行でランダムに作られ、左右対称なので両軍の地形・施設・距離は同じです。両軍とも部隊なし、資金10,000から始まるので、最初のターンに部隊を生産します。陸・空・海の21兵種が登場します。歩兵と対戦車兵が施設を占領できます。施設の占領値は10で、1回の占領で部隊のHP分だけ減ります（HP10なら1回）。足りないときは施設に残し、次のターンに歩兵を選んで自分のマスを選ぶと占領を続けられます。離れると進行は戻ります。地上部隊は外海や浅瀬へ進めません。航空部隊は地形と他の部隊のいるマスを越えられます。</p>
+      <p>新しい対戦では左右対称の44列×30行のマップがランダムに作られます。陸・空・海の24兵種が登場し、両軍とも部隊なし、資金10,000から始まります。歩兵と対戦車兵が施設を占領できます。施設の占領値は10で、1回の占領で部隊のHP分だけ減ります（HP10なら1回）。足りないときは施設に残し、次のターンに歩兵を選んで自分のマスを選ぶと占領を続けられます。離れると進行は戻ります。地上部隊は外海や浅瀬へ進めません。航空部隊は地形と他の部隊のいるマスを越えられます。</p>
       <p>本拠地・本拠地近くの都市・工場では地上部隊を、飛行場では航空部隊を、港では艦船を生産できます。ターン開始時に、自軍施設にいる地上部隊、自軍飛行場の航空部隊、自軍港の艦船はHPが最大2回復します。回復には1HPあたり兵種価格の1割の資金を使い、足りないときは払える分だけ回復します。補給所では全種の部隊を半額で、野戦病院では地上部隊を最大3回復できます（油田では回復できません）。要塞にいる地上部隊は防御3になります。都市・油田・補給所・要塞を占領すると収入が増えます。</p>
       <p>新しいランダムマップでは、中央道路の要塞・工場、沿岸道路の中立港・都市が争点になります。「全体図」の「洋上油田」で海側の争点を表示できます。洋上油田は哨戒艇で占領でき、所有すると1か所につき毎ターン基準額2,000の収入が入ります。駆逐艦などで哨戒艇を護衛し、艦砲で沿岸の戦闘を支援できます。</p>
       <p>自走砲や戦艦などの間接攻撃は、移動したターンには使えません。兵種ごとの射程と特性は「部隊情報」で確認できます。</p>
+      <h3>部隊の輸送</h3>
+      <p>輸送装甲車と輸送ヘリは歩兵系1部隊、輸送艦は歩兵系2部隊または地上車両1部隊を運べます。未行動の乗員を選び、隣の「乗」マークから搭乗します。降ろすときは輸送部隊を選び、「降ろす」から部隊と「降」のマスを指定します。降車した乗員は次のターンから行動できます。輸送部隊が撃破されると乗員も失われます。</p>
+      <p>「全体図」の「西の離島」「東の離島」で中立都市と補給所を確認できます。輸送艦で砂浜に上陸するか、輸送ヘリで歩兵を降ろして占領します。</p>
       <h3>マップの操作</h3>
       <p>スマホでは盤面を上下左右にスワイプできます。「次の部隊」で行動できる味方へ、「全体図」で指定した場所へ移動できます。移動や攻撃の対象ではないマスを選ぶと、地形や防御などのマス情報を表示します。味方部隊のマスは通過できますが、止まれません。キーボードでは矢印キーでマスを移り、Enterまたはスペースで選べます。</p>
       <form method="dialog"><button class="end" autofocus>閉じる</button></form>

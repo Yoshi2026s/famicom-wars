@@ -23,6 +23,9 @@ const UnitCombatEffects = (() => {
     samlauncher:{cadence: [140], round: 'missile', muzzle: 'flare', color: '#c5ebff', arc: .31, hit: 'electric', loss: 'rack', size: 1.13},
     cruiser:    {cadence: [92], round: 'missile', muzzle: 'flare', color: '#b2ecff', arc: .23, hit: 'hull', loss: 'spray', size: 1.17},
     striker:    {cadence: [0, 72], round: 'missile', muzzle: 'flare', color: '#ffd19c', arc: .04, hit: 'shard', loss: 'wing', size: 1.08},
+    apc:        {cadence: [], hit: 'skirt', loss: 'axle', size: .96},
+    transportheli: {cadence: [], hit: 'drive', loss: 'blade', size: 1.04},
+    landingcraft: {cadence: [], hit: 'ramp', loss: 'wash', size: 1.25},
   };
 
   // [shape, color, sideways travel, rise, drop]. Distances use CSS pixels at
@@ -52,6 +55,12 @@ const UnitCombatEffects = (() => {
     tube:     ['ribbon', '#d6c883', 39, 41, 25],
     electric: ['spark', '#c9b8ff', 36, 33, 15],
     bubble:   ['bubble', '#a8eaff', 31, 36, -42],
+    skirt:    ['plate', '#c5cdd0', 47, 18, 18],
+    axle:     ['wheel', '#9ba7ac', 61, 25, 35],
+    drive:    ['spark', '#ffe0a1', 45, 26, 35],
+    blade:    ['ribbon', '#c8d9e1', 77, 45, 51],
+    ramp:     ['plate', '#dfc19e', 33, 35, 46],
+    wash:     ['droplet', '#d0f7f8', 69, 43, 29],
   };
 
   const profile = kind => choreography[kind] ?? choreography.tank;

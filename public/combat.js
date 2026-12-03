@@ -59,6 +59,9 @@ const combatScreen = (() => {
     samlauncher: {profile: 'support', flight: 380, attack: '対空ミサイルを発射'},
     cruiser: {profile: 'support', hit: .57, flight: 400, attack: '艦対空ミサイルを発射'},
     striker: {profile: 'tank', hit: .52, flight: 300, attack: '対地ロケットを発射'},
+    apc: {profile: 'scout', hit: .63},
+    transportheli: {profile: 'support', hit: .49},
+    landingcraft: {profile: 'support', hit: .66},
   };
 
   // Stereo position (-0.85 left … 0.85 right) for a point across the field (0…1).
@@ -449,7 +452,9 @@ const combatScreen = (() => {
     const cards = scene.strikes.map((hit, index) => {
       const action = index === 0 ? '先攻' : '反撃';
       const defense = defenseMessage(hit);
-      notes.push(`${action} ${hit.damage}ダメージ${hit.critical ? '（クリティカル）' : ''}${defense ? `（${defense}）` : ''}`);
+      const losses = hit.lostCargo?.length ? `乗員消失 ${hit.lostCargo.join('・')}` : '';
+      const details = [hit.critical ? 'クリティカル' : '', defense, losses].filter(Boolean);
+      notes.push(`${action} ${hit.damage}ダメージ${details.map(detail => `（${detail}）`).join('')}`);
       const card = document.createElement('li');
       const label = document.createElement('span');
       const damage = document.createElement('b');
@@ -457,7 +462,7 @@ const combatScreen = (() => {
       card.dataset.side = hit.attacker;
       label.textContent = action;
       damage.textContent = hit.damage ? `−${hit.damage} HP` : '0 HP';
-      detail.textContent = [hit.critical ? 'クリティカル' : '', defense].filter(Boolean).join(' · ');
+      detail.textContent = details.join(' · ');
       detail.hidden = !detail.textContent;
       card.append(label, damage, detail);
       return card;
@@ -559,17 +564,20 @@ const combatScreen = (() => {
         const staticSprite = side === 'enemy' ? `enemy-${id}` : id;
         if (!posed) {
           formation.style.setProperty('--unit-static', `url("./assets/${staticSprite}.png?v=coastal")`);
-          formation.style.setProperty('--muzzle-x', `${detail.muzzle[0] * 100}%`);
-          formation.style.setProperty('--muzzle-y', `${detail.muzzle[1] * 100 - 14}%`);
         } else {
-          for (const property of ['--unit-static', '--muzzle-x', '--muzzle-y']) formation.style.removeProperty(property);
+          formation.style.removeProperty('--unit-static');
         }
         const team = side === 'enemy' ? 'enemy' : 'friendly';
-        formation.toggleAttribute('data-art', Boolean(art && posed));
-        if (art) {
-          const [muzzleX, muzzleY] = art.muzzle(id);
+        if (UnitCombatEffects.profile(id).cadence.length && (art || !posed)) {
+          const [muzzleX, muzzleY] = art?.muzzle(id) ?? detail.muzzle;
           formation.style.setProperty('--muzzle-x', `${muzzleX * 100}%`);
           formation.style.setProperty('--muzzle-y', `${muzzleY * 100 - 14}%`);
+        } else {
+          formation.style.removeProperty('--muzzle-x');
+          formation.style.removeProperty('--muzzle-y');
+        }
+        formation.toggleAttribute('data-art', Boolean(art && posed));
+        if (art) {
           if (!posed) formation.style.setProperty('--unit-static', `url("${art.still(id, team)}")`);
           else formation.style.setProperty('--unit-atlas', `url("${art.atlas(id, team)}")`);
         } else {
@@ -598,8 +606,11 @@ const combatScreen = (() => {
       delete dialog.dataset.winner;
       delete dialog.dataset.hitTier;
       finale.hidden = true;
-      combatAudio.prepare(Object.values(formations).flatMap(({dataset: {kind, domain}}) =>
-        [`shot-${kind}`, `impact-${kind}:${domain}`, `defeat-${kind}:${domain}`])
+      combatAudio.prepare(Object.values(formations).flatMap(({dataset: {kind, domain}}) => {
+        const cues = [`impact-${kind}:${domain}`, `defeat-${kind}:${domain}`];
+        if (UnitCombatEffects.profile(kind).cadence.length) cues.unshift(`shot-${kind}`);
+        return cues;
+      })
         .concat(['accent-critical', 'accent-blocked', 'accent-kill', 'accent-counter', 'accent-breakthrough']));
       stageAttack(attacker);
       delete dialog.dataset.strike;

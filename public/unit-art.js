@@ -976,6 +976,94 @@
     return {muzzle: [124, 150], angle: -.5};
   }
 
+  function drawApc(ctx, p) {
+    groundShadow(ctx, 128, 107);
+    for (const x of [60, 114, 185]) wheel(ctx, x + 11, 181, 19);
+    for (const x of [58, 113, 184]) wheel(ctx, x, 185, 20);
+    const body = [[25,155],[38,125],[61,103],[155,103],[179,119],[218,138],[233,158],
+      [223,177],[203,177],[195,168],[173,168],[163,178],[136,178],[128,167],[99,167],
+      [88,178],[80,178],[72,167],[47,167],[38,177],[26,170]];
+    fillShape(ctx, body, metal(ctx, 103, 178, p));
+    camo(ctx, body, p, 167);
+    specular(ctx, body, .48);
+    fillShape(ctx, [[45,127],[64,107],[151,107],[175,119],[157,124],[69,123]], p.camo2);
+    const door = [[48,130],[131,130],[128,160],[43,160]];
+    fillShape(ctx, door, metal(ctx, 130, 160, p, 'camo'), p.dark, 2);
+    glass(ctx, [[155,126],[172,121],[196,134],[182,139],[153,137]]);
+    glass(ctx, [[181,141],[199,135],[223,149],[220,156],[191,151]]);
+    panelEdge(ctx, [[44,161],[128,161],[137,147],[147,146]]);
+    panelEdge(ctx, [[190,157],[218,163],[230,158]]);
+    vents(ctx, 143, 151, 29, 3);
+    stripe(ctx, 82, 137, 38, 6, p);
+    insignia(ctx, 67, 147, 9, p);
+    fillShape(ctx, [[217,162],[229,159],[226,166],[217,170]], '#fff2ab', p.dark, 1.8);
+    return {};
+  }
+
+  function drawTransportHeli(ctx, p) {
+    groundShadow(ctx, 126, 92, GROUND + 4, .2);
+    // Tandem rotors and the tall rear ramp distinguish the cargo airframe.
+    for (const [center, height] of [[58,66],[169,74]]) {
+      ctx.fillStyle = '#32434b';
+      ctx.fillRect(center - 4, height, 8, 29);
+      const sweep = ctx.createLinearGradient(center - 54, 0, center + 70, 0);
+      sweep.addColorStop(0, 'rgba(28,42,46,0)');
+      sweep.addColorStop(.52, 'rgba(28,42,46,.66)');
+      sweep.addColorStop(1, 'rgba(28,42,46,0)');
+      ctx.fillStyle = sweep;
+      ctx.beginPath(); ctx.ellipse(center, height, 54, 4, -.034, 0, Math.PI * 2); ctx.fill();
+      strokeLine(ctx, [[center - 48,height + 3],[center + 49,height - 2]], '#556e73', 2.4);
+      strokeLine(ctx, [[center - 44,height + 3],[center - 28,height + 2]], '#f0d9a8', 2.8);
+      fillShape(ctx, [[center - 7,height + 3],[center,height - 4],[center + 9,height + 3]], p.light);
+    }
+    const fuselage = [[26,113],[36,90],[69,89],[82,101],[141,102],[151,92],[182,92],
+      [194,105],[222,112],[239,129],[227,145],[197,152],[69,152],[31,137]];
+    fillShape(ctx, fuselage, metal(ctx, 89, 152, p));
+    camo(ctx, fuselage, p, 181, .4);
+    specular(ctx, fuselage, .48);
+    fillShape(ctx, [[27,114],[47,113],[57,135],[56,146],[31,137]], metal(ctx, 113, 146, p, 'camo'));
+    fillShape(ctx, [[71,112],[144,113],[149,145],[70,145]], metal(ctx, 112, 145, p, 'camo'), p.dark, 2);
+    for (const x of [82,105,128]) glass(ctx, [[x,118],[x + 15,118],[x + 16,128],[x,128]]);
+    glass(ctx, [[179,109],[204,111],[225,122],[212,129],[186,127]]);
+    glass(ctx, [[213,131],[227,124],[234,130],[228,137],[217,139]]);
+    vents(ctx, 39, 96, 27, 2);
+    panelEdge(ctx, [[62,147],[151,147],[183,145],[213,143]]);
+    stripe(ctx, 77, 135, 56, 4, p);
+    insignia(ctx, 165, 133, 9, p);
+    for (const [x, y] of [[62,153],[192,155]]) {
+      strokeLine(ctx, [[x + 5,y - 10],[x,y + 6]], '#31434a', 4);
+      wheel(ctx, x, y + 7, 7);
+    }
+    return {};
+  }
+
+  function drawLandingCraft(ctx, p) {
+    wake(ctx, 15, 224, 183);
+    const hullSide = [[23,151],[43,143],[198,140],[228,134],[245,150],[230,176],
+      [195,184],[61,184],[35,175]];
+    fillShape(ctx, hullSide, metal(ctx, 134, 184, p));
+    camo(ctx, hullSide, p, 199, .37);
+    specular(ctx, hullSide, .46);
+    // Open vehicle well and raised bow ramp.
+    fillShape(ctx, [[110,144],[132,131],[222,129],[239,137],[207,148],[121,151]], '#33494d');
+    panelEdge(ctx, [[115,148],[209,146],[239,137]]);
+    for (const x of [137,157,177,197]) {
+      strokeLine(ctx, [[x,146],[x + 13,134]], '#a3ada4', 1.5);
+    }
+    const ramp = [[207,150],[226,125],[245,129],[245,151],[230,165],[206,162]];
+    fillShape(ctx, ramp, metal(ctx, 125, 165, p));
+    for (const y of [139,146,153]) strokeLine(ctx, [[220,y + 2],[242,y - 3]], p.dark, 2.1);
+    fillShape(ctx, [[39,146],[45,111],[54,103],[94,103],[107,114],[119,146]], metal(ctx, 103, 146, p));
+    glass(ctx, [[56,112],[74,112],[76,124],[54,124]]);
+    glass(ctx, [[80,112],[99,113],[106,124],[81,124]]);
+    panelEdge(ctx, [[42,143],[97,143],[113,141]]);
+    strokeLine(ctx, [[58,102],[58,81],[64,81]], p.dark, 3);
+    stripe(ctx, 63, 154, 124, 5, p);
+    insignia(ctx, 83, 169, 8, p);
+    strokeLine(ctx, [[37,173],[61,180],[195,180],[226,174]], '#acdadb', 2.6);
+    return {};
+  }
+
   const drawers = {
     infantry: drawInfantry, scout: drawScout, support: drawSupport, tank: drawTank,
     artillery: drawArtillery, rocket: drawRocket, antiair: drawAntiair,
@@ -983,6 +1071,7 @@
     patrol: drawPatrol, destroyer: drawDestroyer, battleship: drawBattleship,
     antitank: drawAntitank, heavytank: drawHeavytank, drone: drawDrone, submarine: drawSubmarine,
     mortar: drawMortar, samlauncher: drawSamlauncher, cruiser: drawCruiser, striker: drawStriker,
+    apc: drawApc, transportheli: drawTransportHeli, landingcraft: drawLandingCraft,
   };
   const downDrawers = {infantry: drawInfantryDown, antitank: drawAntitankDown, mortar: drawInfantryDown};
 
@@ -1024,8 +1113,8 @@
       ctx.globalCompositeOperation = 'source-over';
     }
     ctx.restore();
-    if (pose === 'fire') muzzleFlash(ctx, muzzle[0] + (pose === 'recoil' ? -7 : 0), muzzle[1], 26, angle);
-    if (pose === 'recoil') smoke(ctx, muzzle[0] - 4, muzzle[1], 14, .35);
+    if (muzzle && pose === 'fire') muzzleFlash(ctx, muzzle[0], muzzle[1], 26, angle);
+    if (muzzle && pose === 'recoil') smoke(ctx, muzzle[0] - 4, muzzle[1], 14, .35);
   }
 
   const cache = new Map();
@@ -1086,8 +1175,8 @@
       const ctx = document.createElement('canvas').getContext('2d');
       drawFrame(ctx, id, 'friendly', 'aim');
     }
-    const [x, y] = muzzles.get(id);
-    return [x / W, y / H];
+    const point = muzzles.get(id);
+    if (point) return [point[0] / W, point[1] / H];
   }
   function atlas(id, team) {
     const key = `${id}:${team}:atlas`;

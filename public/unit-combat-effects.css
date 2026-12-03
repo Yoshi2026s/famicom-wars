@@ -79,6 +79,7 @@
 .formation[data-kind="rocket"] { --skid: -10%; --chassis-pitch: 12deg; }
 .formation[data-kind="antiair"] { --skid: -23%; --chassis-pitch: 8deg; }
 .formation[data-kind="samlauncher"] { --skid: -11%; --chassis-pitch: -17deg; }
+.formation[data-kind="apc"] { --skid: -26%; --chassis-pitch: 12deg; }
 
 /* Different airframes bank or roll, and different hulls founder at their own angle. */
 .formation[data-kind="fighter"] { --fall-bank: 38deg; --fall-drift: 40%; --fall-drop: 64%; --air-hit-bank: -18deg; }
@@ -86,11 +87,13 @@
 .formation[data-kind="drone"] { --fall-bank: 150deg; --fall-drift: 20%; --fall-drop: 83%; --air-hit-bank: -32deg; }
 .formation[data-kind="striker"] { --fall-bank: 69deg; --fall-drift: 31%; --fall-drop: 76%; --air-hit-bank: 10deg; --air-slip: -19%; }
 .formation[data-kind="bomber"] { --fall-bank: 17deg; --fall-drift: 9%; --fall-drop: 58%; --air-hit-bank: -6deg; --air-slip: -6%; }
+.formation[data-kind="transportheli"] { --fall-bank: 31deg; --fall-drift: -12%; --fall-drop: 84%; --air-hit-bank: -23deg; --air-slip: -12%; }
 .formation[data-kind="patrol"] { --sink-pitch: -24deg; --sink-depth: 70%; --sink-drift: -19%; --hull-roll: 13deg; }
 .formation[data-kind="destroyer"] { --sink-pitch: 26deg; --sink-depth: 57%; --sink-drift: -5%; --hull-roll: -8deg; }
 .formation[data-kind="cruiser"] { --sink-pitch: -11deg; --sink-depth: 63%; --sink-drift: -8%; --hull-roll: 4deg; }
 .formation[data-kind="battleship"] { --sink-pitch: -32deg; --sink-depth: 46%; --sink-drift: -3%; --hull-roll: 2deg; --hull-drift: -3%; }
 .formation[data-kind="submarine"] { --sink-pitch: 3deg; --sink-depth: 93%; --sink-drift: 0%; --hull-roll: 1deg; }
+.formation[data-kind="landingcraft"] { --sink-pitch: 19deg; --sink-depth: 76%; --sink-drift: 4%; --hull-roll: -14deg; --hull-drift: -8%; }
 
 @media (prefers-reduced-motion: no-preference) {
   [data-phase="attack"] .weapon-flash { animation: weapon-pulse .24s var(--wait) ease-out both; }
