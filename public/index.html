@@ -18,7 +18,7 @@
     <link rel="stylesheet" href="./unit-combat-effects.css?v=transport">
     <script defer src="./coastal-scenario.js?v=coastal"></script>
     <script defer src="./map-generator.js?v=diagonal-fronts"></script>
-    <script defer src="./rules.js?v=loaded-transport-move"></script>
+    <script defer src="./rules.js?v=clear-map-orders"></script>
     <script defer src="./crossing-save.js?v=coastal"></script>
     <script defer src="./combat-audio.js?v=transport-transfer"></script>
     <script defer src="./music.js?v=cinema-resonance"></script>
@@ -29,7 +29,7 @@
     <script defer src="./combat.js?v=field-polish"></script>
     <script defer src="./map-art.js?v=engagement"></script>
     <script defer src="./map-dialogue.js?v=1"></script>
-    <script defer src="./game.js?v=loaded-transport-move"></script>
+    <script defer src="./game.js?v=clear-map-orders"></script>
   </head>
   <body>
     <header class="masthead">
@@ -135,7 +135,7 @@
           <section class="move-confirm" id="move-confirm" aria-labelledby="move-confirm-title" aria-describedby="move-confirm-route move-confirm-hint" hidden>
             <h2 id="move-confirm-title">移動を確定しますか？</h2>
             <p id="move-confirm-route"></p>
-            <p id="move-confirm-hint"></p>
+            <p id="move-confirm-hint" hidden></p>
             <div class="move-confirm-buttons">
               <button class="replay" id="move-cancel" type="button">キャンセル</button>
               <button class="end" id="move-commit" type="button">移動を確定</button>
@@ -261,7 +261,6 @@
     <dialog class="production-dialog" id="production-dialog" aria-labelledby="production-title">
       <form method="dialog" class="order-dialog-buttons">
         <button class="replay" id="production-traits" type="button" aria-pressed="false" hidden>特徴</button>
-        <button class="replay" id="production-move" type="button" hidden>ここへ移動</button>
         <button class="replay" autofocus>閉じる</button>
       </form>
     </dialog>
@@ -336,11 +335,11 @@
       <ol>
         <li>味方部隊を選び、印のあるマスで移動や占領を確認します。同じ味方をもう一度選ぶと選択を解除できます。</li>
         <li>「攻撃」の印がある敵を選ぶとダメージを確認できます。攻撃を受けた側が生き残り、反撃できる場合は、被弾後のHPで1回反撃します。</li>
-        <li>「生産」の印がある施設か「ユニット生産」を選びます。生産を確定するとウィンドウが閉じます。各施設では1ターンに1部隊を生産でき、出撃は次のターンです。</li>
+        <li>「生産」の印がある施設か「ユニット生産」を選びます。移動の印がある施設は、選ぶと移動確認に進みます。その施設で生産するには、部隊の選択を解除してから施設を選びます。生産を確定するとウィンドウが閉じます。各施設では1ターンに1部隊を生産でき、出撃は次のターンです。</li>
         <li>「ターン終了」を押し、確認で「ターン終了」を選ぶと敵の手番になります。敵本拠地を歩兵・対戦車兵で占領するか、敵部隊を全滅させると勝利です。</li>
       </ol>
       <h3>湾岸の攻防</h3>
-      <p>新しい対戦では左右対称の44列×30行のマップがランダムに作られます。陸・空・海の24兵種が登場し、両軍とも部隊なし、資金10,000から始まります。歩兵と対戦車兵が施設を占領できます。施設の占領値は10で、1回の占領で部隊のHP分だけ減ります（HP10なら1回）。足りないときは施設に残し、次のターンに歩兵を選んで自分のマスを選ぶと占領を続けられます。離れると進行は戻ります。地上部隊は外海や浅瀬へ進めません。航空部隊は地形と他の部隊のいるマスを越えられます。</p>
+      <p>新しい対戦では180度回転対称の44列×30行のマップがランダムに作られます。陸・空・海の24兵種が登場し、両軍とも部隊なし、資金10,000から始まります。歩兵と対戦車兵が施設を占領できます。施設の占領値は10で、1回の占領で部隊のHP分だけ減ります（HP10なら1回）。足りないときは施設に残し、次のターンに歩兵を選んで自分のマスを選ぶと占領を続けられます。離れると進行は戻ります。地上部隊は外海や浅瀬へ進めません。航空部隊は地形と他の部隊のいるマスを越えられます。</p>
       <p>本拠地・本拠地近くの都市・工場では地上部隊を、飛行場では航空部隊を、港では艦船を生産できます。ターン開始時に、自軍施設にいる地上部隊、自軍飛行場の航空部隊、自軍港の艦船はHPが最大2回復します。回復には1HPあたり兵種価格の1割の資金を使い、足りないときは払える分だけ回復します。補給所では全種の部隊を半額で、野戦病院では地上部隊を最大3回復できます（油田では回復できません）。要塞にいる地上部隊は防御3になります。都市・油田・補給所・要塞を占領すると収入が増えます。</p>
       <p>新しいランダムマップでは両軍の本拠地が対角にあり、北と南の街道から別々に攻め込めます。両方の街道に要塞・工場があり、海岸沿いには港・都市、沖合には離島と洋上油田があります。「全体図」から北と南の街道・洋上油田へ移動できます。洋上油田は哨戒艇で占領でき、1か所につき毎ターン基準額2,000の収入が入ります。</p>
       <p>自走砲や戦艦などの間接攻撃は、移動したターンには使えません。兵種ごとの射程と特性は「部隊情報」で確認できます。</p>

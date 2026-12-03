@@ -671,20 +671,28 @@ class BattleMap {
   }
 
   #mayUnload(carrier) {
-    return !this.result && !this.enemyTurn && !this.#staged && this.friendlyUnits.includes(carrier)
+    return !this.result && !this.enemyTurn && this.friendlyUnits.includes(carrier)
       && deployed(carrier) && Boolean(carrier.type.transport) && !carrier.attacked && carrier.readyTurn <= this.turn;
   }
 
-  canUnload(carrier) {
-    if (!this.#mayUnload(carrier)) return false;
+  #hasLandingTile(carrier) {
     const cargo = this.cargoOf(carrier);
     if (!cargo.length) return false;
     const occupied = this.#occupiedExcept(carrier);
     return cargo.some(passenger => this.#landingTiles(carrier, passenger, carrier, occupied).length > 0);
   }
 
+  canUnload(carrier) {
+    return !this.#staged && this.#mayUnload(carrier) && this.#hasLandingTile(carrier);
+  }
+
+  canUnloadAfterMove() {
+    const carrier = this.#staged?.unit;
+    return Boolean(carrier && this.#mayUnload(carrier) && this.#hasLandingTile(carrier));
+  }
+
   unloadingTargets(carrier, passenger) {
-    if (!this.#mayUnload(carrier) || !this.cargoOf(carrier).includes(passenger)) return [];
+    if (this.#staged || !this.#mayUnload(carrier) || !this.cargoOf(carrier).includes(passenger)) return [];
     return this.#landingTiles(carrier, passenger);
   }
 

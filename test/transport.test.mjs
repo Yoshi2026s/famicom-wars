@@ -31,6 +31,7 @@ test('装甲車に隣接搭乗し、乗員は盤面・射程・占領・修理�
 
   game.choose(carrier.x, carrier.y);
   assert.ok(game.stageMove(6, 8));
+  assert.equal(game.canUnloadAfterMove(), true);
   assert.equal(game.canUnload(carrier), false);
   assert.deepEqual(game.unloadingTargets(carrier, passenger), []);
   assert.ok(!game.unloadUnit(carrier, passenger, 6, 7));
@@ -38,6 +39,7 @@ test('装甲車に隣接搭乗し、乗員は盤面・射程・占領・修理�
   assert.deepEqual([restored.activeUnit.x, restored.activeUnit.y], [5, 8]);
   assert.equal(restored.friendlyUnits[1].carrier, restored.activeUnit);
   assert.ok(game.confirmMove());
+  assert.equal(game.canUnloadAfterMove(), false);
   game = roundTrip(game);
   [carrier, passenger] = game.friendlyUnits;
   assert.deepEqual([carrier.x, carrier.y, passenger.x, passenger.y], [6, 8, 4, 8]);
@@ -130,7 +132,9 @@ test('装甲車・ヘリ・輸送艦は搭乗直後に選択され、歩兵を�
     assert.equal(game.activeUnit, carrier);
     assert.ok(game.canMoveTo(...destination));
     assert.ok(game.stageMove(...destination));
+    assert.equal(game.canUnloadAfterMove(), type !== 'landingcraft');
     assert.ok(game.cancelMove());
+    assert.equal(game.canUnloadAfterMove(), false);
     assert.ok(game.canMoveTo(...destination));
     assert.equal(passenger.carrier, carrier);
     const resumed = roundTrip(game);
