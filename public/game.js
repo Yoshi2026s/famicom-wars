@@ -236,6 +236,7 @@ function placeName(x, y) {
   const base = game.headquartersAt(x, y);
   if (base) return `${ownerNames[base]}の本拠地`;
   const facility = game.facilityAt(x, y);
+  if (facility?.island && facility.kind === 'port') return `${siteLabel(facility)}（${ownerNames[facility.owner]}）`;
   if (facility) return `${ownerNames[facility.owner]}の${facilityNames[facility.kind]}`;
   return game.terrainAt(x, y).name;
 }
@@ -378,6 +379,7 @@ function celebrateResult() {
 
 function siteLabel(site) {
   const name = facilityNames[site.kind];
+  if (site.island && site.kind === 'port') return `${site.x < game.width / 2 ? '西' : '東'}の離島港`;
   if (site.kind === 'headquarters') return name;
   // Number only the player's own sites of the same kind, so the production picker reads 都市1, 都市2...
   const peers = game.sites.filter(other => other.kind === site.kind && other.owner === site.owner)
@@ -1126,7 +1128,8 @@ function renderBattleStatus() {
     return `敵${enemy}が${placeName(to.x, to.y)}へ移動${capture ? '、' + capture : ''}${attack}`;
   });
   for (const {x, y, unit} of game.enemyProductions) {
-    const name = facilityNames[game.facilityAt(x, y)?.kind];
+    const site = game.facilityAt(x, y);
+    const name = site?.island ? siteLabel(site) : facilityNames[site?.kind];
     lines.push(`敵は${name}で${unit}を生産`);
   }
   setHidden(report, lines.length === 0);
@@ -1260,6 +1263,7 @@ function drawOverview() {
   unitJump.hidden = !inspected && Boolean(game.activeUnit.standby);
   unitJump.textContent = inspected ? 'この部隊' : '現在の部隊';
   fieldOverview.querySelector('[data-jump="platform"]').hidden = !game.sites.some(site => site.kind === 'platform');
+  document.getElementById('overview-island-port-key').hidden = !game.sites.some(site => site.island && site.kind === 'port');
   for (const edge of ['west', 'east']) {
     fieldOverview.querySelector(`[data-jump="${edge}-island"]`).hidden = !islandCity(edge);
   }
@@ -1272,6 +1276,7 @@ function drawOverview() {
     if (facility) {
       spot.dataset.facility = facility.owner;
       spot.dataset.facilityKind = facility.kind;
+      if (facility.island && facility.kind === 'port') spot.dataset.islandPort = '';
     }
     if (button.classList.contains('occupied')) spot.dataset.side = 'friendly';
     if (button.classList.contains('enemy')) spot.dataset.side = 'enemy';
@@ -2006,7 +2011,7 @@ function announceEnemyCapture(action, position) {
 }
 
 function playEnemyAction(action, restoreFocus) {
-  const {enemy, from, to, path, friendly, transport} = action;
+  const {enemy, from, to, path, friendly, transport, escort} = action;
   const site = game.facilityAt(to.x, to.y);
   const capture = !transport && (game.canCaptureSite(enemy.type, site, 'enemy')
     || (!game.scenario && game.headquartersAt(to.x, to.y) === 'friendly' && capturesSites(enemy.type)));
@@ -2023,6 +2028,11 @@ function playEnemyAction(action, restoreFocus) {
     attack: friendly ? `味方${friendly.name}を攻撃` : '', wait: 'その場で待機',
     board: transport?.kind === 'board' ? `${transport.carrier.name}に搭乗` : '',
     unload: transport?.kind === 'unload' ? `${transport.passenger.name}を降ろす` : ''};
+  if (escort) {
+    commandDetail.move = `${escort}を護衛`;
+    commandDetail.wait = `${escort}の近くで警戒`;
+    if (friendly) commandDetail.attack = `${escort}を護衛、味方${friendly.name}を攻撃`;
+  }
   const fast = Boolean(game.scenario);
   const steps = commands.flatMap(({id}) => id === 'move'
     ? [{id, position: from, delay: fast ? 70 : 200}, ...path.map(position => ({
@@ -2088,7 +2098,8 @@ function playEnemyAction(action, restoreFocus) {
 
 function playEnemyProduction(order, restoreFocus) {
   const {factory, type} = order;
-  openEnemyMenu('production', `敵の${facilityNames[factory.kind]}`, [{id: type.id, label: type.name, cost: type.cost}]);
+  const name = factory.island ? siteLabel(factory) : facilityNames[factory.kind];
+  openEnemyMenu('production', `敵の${name}`, [{id: type.id, label: type.name, cost: type.cost}]);
   showEnemyChoice('factory', null, `資金 ${currency.format(game.funds.enemy)}`);
   highlightEnemyRoute(fastEnemyTurn ? [] : [factory]);
   render();
@@ -2238,7 +2249,10 @@ for (const button of fieldOverview.querySelectorAll('[data-jump]')) {
       return;
     }
     if (destination.endsWith('-island')) {
-      const target = islandCity(destination.split('-')[0]);
+      const edge = destination.split('-')[0];
+      const harbor = unit.type.domain === 'sea' && game.sites.find(site => site.island && site.kind === 'port'
+        && (site.x < game.width / 2) === (edge === 'west'));
+      const target = harbor || islandCity(edge);
       if (target) jumpToFieldLocation(target);
       return;
     }

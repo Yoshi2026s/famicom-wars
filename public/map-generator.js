@@ -7,7 +7,8 @@
   const height = 30;
   const half = width / 2;
   const navalVersion = 5;
-  const version = 6;
+  const islandVersion = 6;
+  const version = 7;
 
   function rng(seed) {
     let s = seed >>> 0 || 1;
@@ -112,8 +113,10 @@
     const x = half - 3;
     const city = {x, y: shoreY(1)};
     const depot = {x, y: shoreY(2)};
+    const port = {x: x + 1, y: shoreY(1)};
     const tiles = [
-      {...city, id: 'd'}, {...depot, id: 'd'},
+      {...city, id: 'd'}, {...depot, id: 'd'}, {...port, id: 'd'},
+      {x: x - 2, y: shoreY(1), id: 'a'},
       {x: x - 1, y: shoreY(1), id: 'a'},
       {x: x + 1, y: shoreY(2), id: 'a'},
       {x: x - 1, y: shoreY(variant ? 2 : 3), id: variant ? 'f' : 'p'},
@@ -130,6 +133,7 @@
     sites.push(
       {...city, kind: 'city', owner: 'neutral', island: true},
       {...depot, kind: 'depot', owner: 'neutral', island: true},
+      {...port, kind: 'port', owner: 'neutral', island: true},
     );
   }
 
@@ -317,7 +321,11 @@
     if (!onFoot(enemy) || !byTank(enemy)) return false;
     const platforms = map.sites.filter(site => site.kind === 'platform');
     const ports = map.sites.filter(site => site.kind === 'port');
-    const islands = map.version === version ? map.sites.filter(site => site.island === true) : [];
+    const hasPortsOnIslands = map.version === version;
+    const hasIslands = hasPortsOnIslands || map.version === islandVersion;
+    if (map.sites.some(site => site.island !== undefined && (!hasIslands || site.island !== true))) return false;
+    const islands = map.sites.filter(site => site.island);
+    const islandKinds = hasPortsOnIslands ? ['city', 'depot', 'port'] : ['city', 'depot'];
     for (const site of map.sites) {
       const id = map.terrain[site.y][site.x];
       if (site.kind === 'platform') {
@@ -326,21 +334,22 @@
       }
       if (id !== 'p' && id !== 'd') return false;
       if (islands.includes(site)) {
-        if (onFoot(site) || site.owner !== 'neutral' || !['city', 'depot'].includes(site.kind)) return false;
+        if (onFoot(site) || site.owner !== 'neutral' || !islandKinds.includes(site.kind)) return false;
       } else if (!onFoot(site) || (requireVehicleAccess && !byTank(site))) return false;
     }
     if (platforms.length && !ports.length) return false;
     const bySea = ports.length ? reach(map, ports[0], 'ship').includes : () => false;
     if (!ports.every(bySea) || !platforms.every(bySea)) return false;
-    if ((map.version === navalVersion || map.version === version)
-      && (platforms.length !== 2 || ports.filter(site => site.owner === 'neutral').length !== 2)) return false;
-    if (map.version === version) {
-      // At least one city and one depot on each side must be served by a sea landing.
-      const matches = (site, kind) => site.kind === kind && site.x < map.width / 2;
-      if (islands.length !== 4 || !['city', 'depot'].every(kind => islands.some(site => matches(site, kind)))) return false;
+    if ((map.version === navalVersion || hasIslands)
+      && (platforms.length !== 2 || ports.filter(site => site.owner === 'neutral' && !site.island).length !== 2)) return false;
+    if (hasIslands) {
+      if (islands.length !== 2 * islandKinds.length || !islandKinds.every(kind =>
+        islands.some(site => site.kind === kind && site.x < map.width / 2))) return false;
       for (const site of islands) {
         if (!islands.some(other => other.kind === site.kind && other.y === site.y && other.x === map.width - 1 - site.x)) return false;
         const {tiles} = reach(map, site, 'infantry');
+        if (!islands.filter(other => (other.x < map.width / 2) === (site.x < map.width / 2))
+          .every(other => tiles.some(tile => tile.x === other.x && tile.y === other.y))) return false;
         if (!tiles.some(land => steps.some(([dx, dy]) => {
           const water = {x: land.x + dx, y: land.y + dy};
           return isWater(map.terrain[water.y]?.[water.x]) && bySea(water);

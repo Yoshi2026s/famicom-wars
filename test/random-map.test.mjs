@@ -15,7 +15,7 @@ test('ランダムマップは同じ種なら同じ形になり、左右対称�
     const map = generateMap(seed);
     assert.deepEqual(generateMap(seed), map);
     assert.equal(validateGeneratedMap(map), true);
-    assert.deepEqual([map.width, map.height, map.version], [44, 30, 6]);
+    assert.deepEqual([map.width, map.height, map.version], [44, 30, 7]);
     for (const row of map.terrain) assert.equal([...row].reverse().join(''), row);
     const {friendly, enemy} = map.headquarters;
     assert.deepEqual([enemy.x, enemy.y], [map.width - 1 - friendly.x, friendly.y]);
@@ -62,7 +62,7 @@ test('中央の陸路と沿岸の争点があり、双方の港から哨戒艇�
     const port = game.sites.find(site => site.kind === 'port' && site.owner === 'friendly');
     const patrol = game.unitTypes.find(type => type.id === 'patrol');
     assert.equal(platforms.length, 2);
-    assert.equal(game.sites.filter(site => site.kind === 'port' && site.owner === 'neutral').length, 2);
+    assert.equal(game.sites.filter(site => site.kind === 'port' && !site.island && site.owner === 'neutral').length, 2);
     assert.ok(platforms.every(site => site.owner === 'neutral' && game.terrainAt(site.x, site.y).id === 'sea'));
     assert.equal(platforms[0].y, platforms[1].y);
     assert.equal(platforms[0].x + platforms[1].x, game.width - 1);
@@ -71,7 +71,7 @@ test('中央の陸路と沿岸の争点があり、双方の港から哨戒艇�
       assert.equal(game.terrainAt(site.x, site.y).id, 'road', site.kind);
     }
     const city = game.sites.find(site => site.kind === 'city' && site.owner === 'neutral' && site.x < game.width / 2);
-    const forward = game.sites.find(site => site.kind === 'port' && site.owner === 'neutral' && site.x < game.width / 2);
+    const forward = game.sites.find(site => site.kind === 'port' && !site.island && site.owner === 'neutral' && site.x < game.width / 2);
     assert.ok(distance(city, forward) <= 4);
     assert.ok([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) =>
       Number.isFinite(game.movementCost(patrol, city.x + dx, city.y + dy))), '沿岸の中立都市を海から狙える');
@@ -91,7 +91,7 @@ test('中央の陸路と沿岸の争点があり、双方の港から哨戒艇�
   assert.equal(coasts.size, 2);
 });
 
-test('離島は本土から歩けず、両軍の港から輸送艦で渡れば都市と補給所に歩ける', () => {
+test('離島は本土から歩けず、両軍の港から離島の港・都市・補給所へ渡れる', () => {
   for (let seed = 1; seed <= 24; seed++) {
     const game = BattleMap.newMatch('coastal', seed);
     const reach = (type, start) => {
@@ -107,15 +107,16 @@ test('離島は本土から歩けず、両軍の港から輸送艦で渡れば�
     const infantry = game.unitTypes.find(type => type.id === 'infantry');
     const landingCraft = game.unitTypes.find(type => type.id === 'landingcraft');
     const sites = game.sites.filter(site => site.island);
-    assert.equal(sites.length, 4);
+    assert.equal(sites.length, 6);
     for (const side of ['friendly', 'enemy']) {
       const homePort = game.sites.find(site => site.kind === 'port' && site.owner === side);
       const bySea = reach(landingCraft, homePort);
       const mainland = reach(infantry, game.headquarters[side]);
       const island = sites.filter(site => (site.x < game.width / 2) === (side === 'friendly'));
-      assert.deepEqual(island.map(site => site.kind).sort(), ['city', 'depot']);
+      assert.deepEqual(island.map(site => site.kind).sort(), ['city', 'depot', 'port']);
       const onIsland = reach(infantry, island[0]);
       assert.ok(island.every(site => onIsland.has(key(site)) && !mainland.has(key(site)) && site.owner === 'neutral'));
+      assert.ok(bySea.has(key(island.find(site => site.kind === 'port'))));
       assert.ok([...onIsland.values()].some(land => adjacent(land).some(water =>
         bySea.has(key(water)) && game.terrainAt(water.x, water.y).water)), `${side}の港から上陸可能（seed ${seed}）`);
     }
@@ -124,6 +125,10 @@ test('離島は本土から歩けず、両軍の港から輸送艦で渡れば�
 
 test('離島マップの保存は島の施設と海からの到達性を要求する', () => {
   const map = generateMap(25);
+  const noIslandPorts = {...map, sites: map.sites.filter(site => !site.island || site.kind !== 'port')};
+  assert.equal(validateGeneratedMap(noIslandPorts), false);
+  const former = new BattleMap('coastal', {map: {...noIslandPorts, version: 6}}).crossingSnapshot();
+  assert.deepEqual(roundTrip(former).crossingSnapshot(), former);
   const missingIsland = {...map, sites: map.sites.filter(site => !site.island || site.kind !== 'city')};
   assert.equal(validateGeneratedMap(missingIsland), false);
   const mislabeled = {...map, sites: map.sites.map(site => site.island ? {...site, island: false} : site)};
@@ -146,7 +151,7 @@ test('離島マップの保存は島の施設と海からの到達性を要求�
 test('哨戒艇は洋上油田の占領を続けられ、保存と再開後も占領・収入に反映される', () => {
   const game = BattleMap.newMatch('coastal', 31);
   const port = game.sites.find(site => site.kind === 'port' && site.owner === 'friendly');
-  const forward = game.sites.find(site => site.kind === 'port' && site.owner === 'neutral');
+  const forward = game.sites.find(site => site.kind === 'port' && !site.island && site.owner === 'neutral');
   const platform = game.sites.find(site => site.kind === 'platform');
   const boat = game.produce('patrol', port);
   const type = id => game.unitTypes.find(unit => unit.id === id);
@@ -199,7 +204,7 @@ test('ランダムマップの対戦は部隊なしの状態でも保存から�
   const game = BattleMap.newMatch('coastal', 4242);
   const empty = game.crossingSnapshot();
   assert.equal(empty.activeUnit, -1);
-  assert.equal(empty.map.sites.filter(site => site.island).length, 4);
+  assert.equal(empty.map.sites.filter(site => site.island).length, 6);
   const resumed = roundTrip(empty);
   assert.ok(resumed);
   assert.deepEqual(resumed.terrain, game.terrain);

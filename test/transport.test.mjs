@@ -173,36 +173,39 @@ test('搭載保存では使用済み座標が重複していても復元でき�
 });
 
 test('CPUは輸送艦で離島に上陸し、降車直前の中断・再開でも同じ結果になる', () => {
-  const game = BattleMap.newMatch('coastal', 1);
-  game.random = () => .5;
-  let boarded = false;
-  let landed = false;
-  while (game.turn <= 11 && !landed) {
-    assert.ok(game.beginEnemyTurn());
-    for (let action; (action = game.prepareEnemyAction());) {
-      const {enemy, transport} = action;
-      if (transport?.kind === 'board' && transport.carrier.type.id === 'landingcraft') boarded = true;
-      if (transport?.kind === 'unload' && enemy.type.id === 'landingcraft') {
-        assert.ok(boarded);
-        const restored = roundTrip(game);
-        restored.random = game.random;
-        const next = restored.prepareEnemyAction();
-        assert.deepEqual(next, action);
-        assert.ok(game.cities.some(site => site.island
-          && Math.abs(site.x - transport.landing.x) + Math.abs(site.y - transport.landing.y) <= 3));
-        restored.resolveEnemyAction(next);
+  for (const seed of [2, 4, 8]) {
+    const game = BattleMap.newMatch('coastal', seed);
+    game.random = () => .5;
+    let boarded = false;
+    let landed = false;
+    while (game.turn <= 11 && !landed) {
+      assert.ok(game.beginEnemyTurn());
+      for (let action; (action = game.prepareEnemyAction());) {
+        const {enemy, transport} = action;
+        if (transport?.kind === 'board' && transport.carrier.type.id === 'landingcraft') boarded = true;
+        if (transport?.kind === 'unload' && enemy.type.id === 'landingcraft') {
+          assert.ok(boarded);
+          const cargo = game.cargoOf(enemy);
+          const restored = roundTrip(game);
+          restored.random = game.random;
+          const next = restored.prepareEnemyAction();
+          assert.deepEqual(next, action);
+          assert.ok(game.cities.some(site => site.island
+            && Math.abs(site.x - transport.landing.x) + Math.abs(site.y - transport.landing.y) <= 3));
+          restored.resolveEnemyAction(next);
+          game.resolveEnemyAction(action);
+          assert.deepEqual(restored.crossingSnapshot(), game.crossingSnapshot());
+          assert.equal(game.enemyAt(transport.landing.x, transport.landing.y), transport.passenger);
+          assert.deepEqual(game.cargoOf(enemy), cargo.filter(unit => unit !== transport.passenger));
+          landed = true;
+          break;
+        }
         game.resolveEnemyAction(action);
-        assert.deepEqual(restored.crossingSnapshot(), game.crossingSnapshot());
-        assert.equal(game.enemyAt(transport.landing.x, transport.landing.y), transport.passenger);
-        assert.equal(game.cargoOf(enemy).length, 0);
-        landed = true;
-        break;
       }
-      game.resolveEnemyAction(action);
+      if (!landed) game.finishEnemyTurn();
     }
-    if (!landed) game.finishEnemyTurn();
+    assert.ok(landed, `11手番以内に輸送艦から降車できる（seed ${seed}）`);
   }
-  assert.ok(landed, '11手番以内に輸送艦から降車できる');
 });
 
 test('CPU歩兵と車両は同じ手番に移動して搭乗し、予告からの再開でも重複しない', () => {
@@ -213,10 +216,12 @@ test('CPU歩兵と車両は同じ手番に移動して搭乗し、予告から�
   for (const snapshot of [coastal, islands]) {
     const game = BattleMap.fromCrossingSnapshot(snapshot);
     assert.ok(game.beginEnemyTurn());
-    const carrierOrder = game.prepareEnemyAction();
-    assert.deepEqual(carrierOrder.path, []);
-    game.resolveEnemyAction(carrierOrder);
-    const action = game.prepareEnemyAction();
+    let action = game.prepareEnemyAction();
+    if (action.enemy.type.transport) {
+      assert.deepEqual(action.path, []);
+      game.resolveEnemyAction(action);
+      action = game.prepareEnemyAction();
+    }
     assert.equal(action.transport.kind, 'board');
     assert.ok(action.path.length);
     const resumed = roundTrip(game);
@@ -226,6 +231,74 @@ test('CPU歩兵と車両は同じ手番に移動して搭乗し、予告から�
     resumed.resolveEnemyAction(next);
     assert.deepEqual(resumed.crossingSnapshot(), game.crossingSnapshot());
     assert.deepEqual(game.cargoOf(action.transport.carrier), [action.enemy]);
+    const nextCarrier = resumed.prepareEnemyAction();
+    if (nextCarrier) {
+      assert.equal(nextCarrier.enemy.name, action.transport.carrier.name);
+      resumed.resolveEnemyAction(nextCarrier);
+    }
     assert.equal(resumed.prepareEnemyAction(), null);
   }
+});
+
+test('艦艇と航空機が輸送艦より先に行動し、航路を脅かす部隊を攻撃する', () => {
+  const snapshot = BattleMap.newMatch('coastal', 1).crossingSnapshot();
+  snapshot.friendlyUnits = [savedUnit('submarine', 22, 29), savedUnit('helicopter', 24, 27), savedUnit('fighter', 29, 26)];
+  snapshot.activeUnit = 0;
+  snapshot.enemyUnits = [savedUnit('landingcraft', 24, 29), savedUnit('infantry', 31, 24, {carriedBy: 0}),
+    savedUnit('destroyer', 25, 29), savedUnit('fighter', 24, 26)];
+  const game = BattleMap.fromCrossingSnapshot(snapshot);
+  game.random = () => .5;
+  assert.ok(game.beginEnemyTurn());
+  const naval = game.prepareEnemyAction();
+  assert.deepEqual([naval.enemy.type.id, naval.friendly.type.id, naval.escort], ['destroyer', 'submarine', '輸送艦']);
+  assert.ok(game.resolveEnemyAction(naval).length);
+  const air = game.prepareEnemyAction();
+  assert.deepEqual([air.enemy.type.id, air.friendly.type.id, air.escort], ['fighter', 'helicopter', '輸送艦']);
+  const resumed = roundTrip(game);
+  resumed.random = game.random;
+  assert.deepEqual(resumed.prepareEnemyAction(), air);
+  assert.ok(game.resolveEnemyAction(air).length);
+  assert.ok(resumed.resolveEnemyAction(resumed.prepareEnemyAction()).length);
+  assert.equal(game.prepareEnemyAction().enemy.type.id, 'landingcraft');
+  assert.deepEqual(resumed.crossingSnapshot(), game.crossingSnapshot());
+});
+
+test('危険な岸に着けず、同じ離島へ別の浜から上陸する', () => {
+  const snapshot = BattleMap.newMatch('coastal', 1).crossingSnapshot();
+  snapshot.enemyUnits = [savedUnit('landingcraft', 24, 29), savedUnit('infantry', 31, 24, {carriedBy: 0})];
+  const clear = BattleMap.fromCrossingSnapshot(snapshot);
+  const approach = clear.planEnemyAction(clear.enemyUnits[0]);
+  const port = clear.sites.find(site => site.island && site.kind === 'port' && site.x > clear.width / 2);
+  assert.deepEqual([approach.transport.landing.x, approach.transport.landing.y], [port.x, port.y]);
+  snapshot.friendlyUnits = [savedUnit('cruiser', 22, 29)];
+  snapshot.activeUnit = 0;
+  const covered = BattleMap.fromCrossingSnapshot(snapshot);
+  assert.ok(covered.beginEnemyTurn());
+  const diverted = covered.prepareEnemyAction();
+  const fromCruiser = ({x, y}) => Math.abs(x - 22) + Math.abs(y - 29);
+  assert.ok(fromCruiser(approach.to) <= 3 && fromCruiser(diverted.to) > 3);
+  const beach = diverted.transport.landing;
+  assert.ok(beach.x > covered.width / 2);
+  assert.deepEqual(diverted, roundTrip(covered).prepareEnemyAction());
+  covered.resolveEnemyAction(diverted);
+  assert.equal(covered.enemyAt(beach.x, beach.y).type.id, 'infantry');
+});
+
+test('敵航空機が輸送艦を脅かすと哨戒艇がいても対空護衛を建造する', () => {
+  const snapshot = BattleMap.newMatch('coastal', 1).crossingSnapshot();
+  snapshot.friendlyUnits = [savedUnit('helicopter', 24, 27)];
+  snapshot.activeUnit = 0;
+  snapshot.enemyUnits = [savedUnit('landingcraft', 24, 29), savedUnit('infantry', 31, 24, {carriedBy: 0}),
+    savedUnit('patrol', 26, 29), savedUnit('infantry', 30, 24), savedUnit('scout', 32, 23)];
+  snapshot.funds.enemy = 6500;
+  snapshot.nextEnemy = 0;
+  snapshot.enemyActions = ['輸送艦', '歩兵', '哨戒艇', '歩兵 2', '偵察車'].map((enemy, index) => {
+    const {x, y} = snapshot.enemyUnits[index];
+    return {enemy, from: {x, y}, to: {x, y}, captured: false, cityCaptured: false, factoryCaptured: false};
+  });
+  const game = BattleMap.fromCrossingSnapshot(snapshot);
+  const order = game.planEnemyProduction();
+  assert.equal(order.type.id, 'destroyer');
+  assert.equal(game.produceEnemyUnit(order).readyTurn, game.turn + 1);
+  assert.equal(game.funds.enemy, 0);
 });
