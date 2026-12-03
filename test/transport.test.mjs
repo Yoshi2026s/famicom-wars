@@ -117,12 +117,51 @@ test('地上車両は港まで走って海上の輸送艦に乗れ、陸上部�
   assert.deepEqual(helicopterGame.boardingOptions(helicopterGame.activeUnit), []);
 });
 
+test('装甲車・ヘリ・輸送艦は搭乗直後に選択され、歩兵を載せたまま移動・再開できる', () => {
+  const routes = [
+    ['apc', [5, 8], [4, 8], [6, 8]],
+    ['transportheli', [6, 2], [5, 2], [10, 5]],
+    ['landingcraft', [4, 2], [3, 2], [4, 0]],
+  ];
+  for (const [type, start, from, destination] of routes) {
+    const game = coastalUnits([savedUnit(type, ...start), savedUnit('infantry', ...from)]);
+    const [carrier, passenger] = game.friendlyUnits;
+    assert.ok(game.boardUnit(passenger, carrier));
+    assert.equal(game.activeUnit, carrier);
+    assert.ok(game.canMoveTo(...destination));
+    assert.ok(game.stageMove(...destination));
+    assert.ok(game.cancelMove());
+    assert.ok(game.canMoveTo(...destination));
+    assert.equal(passenger.carrier, carrier);
+    const resumed = roundTrip(game);
+    assert.ok(resumed.stageMove(...destination));
+    assert.ok(resumed.confirmMove());
+    const arrived = roundTrip(resumed);
+    assert.deepEqual([arrived.x, arrived.y], destination);
+    assert.deepEqual(arrived.cargoOf(arrived.activeUnit), [arrived.friendlyUnits[1]]);
+    assert.equal(arrived.canMove, false);
+    if (type === 'landingcraft') assert.equal(arrived.canUnload(arrived.activeUnit), false, '上陸先のない海上にも移動できる');
+  }
+});
+
+test('移動済みの輸送部隊に搭乗しても、次のターンから乗員を載せたまま移動できる', () => {
+  const game = coastalUnits([savedUnit('apc', 5, 8, {moved: true}), savedUnit('infantry', 4, 8)]);
+  const [carrier, passenger] = game.friendlyUnits;
+  assert.ok(game.boardUnit(passenger, carrier));
+  assert.equal(game.canMove, false);
+  assert.equal(game.selected, false);
+  assert.ok(game.canUnload(carrier));
+  game.endTurn();
+  game.choose(carrier.x, carrier.y);
+  assert.ok(game.stageMove(6, 8));
+  assert.equal(passenger.carrier, carrier);
+});
+
 test('輸送ヘリは海上を越えるが、降車は地上のみで搭乗直後の占領は発生しない', () => {
   const game = coastalUnits([savedUnit('transportheli', 6, 2), savedUnit('antitank', 5, 2), savedUnit('scout', 4, 2)]);
   const [helicopter, passenger, scout] = game.friendlyUnits;
   assert.ok(!game.boardUnit(scout, helicopter));
   assert.ok(game.boardUnit(passenger, helicopter));
-  game.choose(helicopter.x, helicopter.y);
   assert.ok(game.stageMove(10, 5));
   assert.ok(game.confirmMove());
   const neutralPort = game.facilityAt(10, 6);

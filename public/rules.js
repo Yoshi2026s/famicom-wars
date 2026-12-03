@@ -697,7 +697,7 @@ class BattleMap {
     if (!this.boardingRoutes(passenger).has(carrier)) return false;
     this.#board(passenger, carrier);
     this.activeUnit = carrier;
-    this.selected = false;
+    this.selected = this.canMove;
     return true;
   }
 

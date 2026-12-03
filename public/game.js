@@ -74,6 +74,7 @@ const transportControls = document.getElementById('transport-controls');
 const transportStatus = document.getElementById('transport-status');
 const transportBoard = document.getElementById('transport-board');
 const transportUnload = document.getElementById('transport-unload');
+const transportMove = document.getElementById('transport-move');
 const transportPassengers = document.getElementById('transport-passengers');
 const transportCancel = document.getElementById('transport-cancel');
 const productionControls = document.getElementById('production-controls');
@@ -752,6 +753,7 @@ function renderTransport(carriers) {
   setHidden(transportControls, !show);
   if (!show) return;
   setHidden(transportBoard, !carriers.length || choosingCarrier);
+  setHidden(transportMove, !cargo.length || !game.canMove || (game.selected && !order));
   setHidden(transportUnload, !cargo.length || Boolean(order));
   transportUnload.disabled = !game.canUnload(unit);
   setHidden(transportPassengers, !order);
@@ -774,6 +776,17 @@ function cancelTransportSelection() {
   restoreBoardFocus();
 }
 
+function selectTransportMovement() {
+  if (inputBlocked() || !game.canMove || !game.cargoOf(game.activeUnit).length) return false;
+  resetTransportSelection();
+  if (!game.selected) {
+    game.choose(game.x, game.y);
+    saveProgress();
+  }
+  restoreBoardFocus();
+  return true;
+}
+
 function focusTransportTarget(point) {
   const button = tileAt(point);
   setBoardTabStop(button);
@@ -782,6 +795,7 @@ function focusTransportTarget(point) {
 }
 
 transportCancel.addEventListener('click', cancelTransportSelection);
+transportMove.addEventListener('click', selectTransportMovement);
 transportBoard.addEventListener('click', () => {
   const carriers = availableCarriers();
   if (!carriers.length) return;
@@ -1392,6 +1406,7 @@ board.addEventListener('click', (event) => {
       previewTransport('unload', cell, event, passenger, carrier);
       return;
     }
+    if (friendly === carrier && selectTransportMovement()) return;
     if (!friendly || friendly === carrier) {
       render();
       return;
