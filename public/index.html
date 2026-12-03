@@ -9,16 +9,16 @@
     <link rel="apple-touch-icon" sizes="180x180" href="./assets/home-icon-180.png">
     <link rel="icon" type="image/png" sizes="192x192" href="./assets/home-icon-192.png">
     <link rel="manifest" href="./manifest.webmanifest">
-    <link rel="stylesheet" href="./style.css?v=field-polish">
+    <link rel="stylesheet" href="./style.css?v=tactical-readability">
     <link rel="stylesheet" href="./combat.css?v=unit-effects">
     <link rel="stylesheet" href="./combat-fx.css?v=unit-effects">
-    <link rel="stylesheet" href="./battlefield.css?v=field-polish">
+    <link rel="stylesheet" href="./battlefield.css?v=tactical-readability">
     <link rel="stylesheet" href="./presentation.css?v=field-polish">
     <link rel="stylesheet" href="./combat-cinematic.css?v=field-polish">
     <link rel="stylesheet" href="./unit-combat-effects.css?v=transport">
     <script defer src="./coastal-scenario.js?v=coastal"></script>
     <script defer src="./map-generator.js?v=transport"></script>
-    <script defer src="./rules.js?v=transport-transfer"></script>
+    <script defer src="./rules.js?v=tactical-readability"></script>
     <script defer src="./crossing-save.js?v=coastal"></script>
     <script defer src="./combat-audio.js?v=transport-transfer"></script>
     <script defer src="./music.js?v=cinema-resonance"></script>
@@ -29,7 +29,7 @@
     <script defer src="./combat.js?v=field-polish"></script>
     <script defer src="./map-art.js?v=engagement"></script>
     <script defer src="./map-dialogue.js?v=1"></script>
-    <script defer src="./game.js?v=field-polish"></script>
+    <script defer src="./game.js?v=tactical-readability"></script>
   </head>
   <body>
     <header class="masthead">
@@ -160,7 +160,7 @@
           </div>
           <div id="map-keys">
             <div class="legend"><span><i class="friendly-key"></i>味方部隊</span><span><i class="enemy-key"></i>敵部隊</span><span><i class="range-key"></i>移動できるマス</span></div>
-            <div class="legend action-legend"><span><b class="unit-action" data-action="spent" aria-hidden="true">済</b>行動済み</span><span><b class="unit-action" data-action="attack" aria-hidden="true">攻可</b>攻撃可能</span><span><b class="unit-action" data-action="deployed" aria-hidden="true">次</b>次のターンから</span><span><b class="unit-action" data-action="acting" aria-hidden="true">動</b>敵が行動中</span></div>
+            <div class="legend action-legend"><span><b class="unit-action" data-action="spent" aria-hidden="true">済</b>行動済み</span><span><b class="unit-action" data-action="attack" aria-hidden="true">攻可</b>攻撃可能</span><span id="unload-legend" hidden><b class="unit-action" data-action="unload" aria-hidden="true">降可</b>乗員を降ろせる</span><span><b class="unit-action" data-action="deployed" aria-hidden="true">次</b>次のターンから</span><span><b class="unit-action" data-action="acting" aria-hidden="true">動</b>敵が行動中</span></div>
             <div class="legend terrain-legend" id="terrain-legend"><span><i class="forest-key"></i>森 防御＋1</span><span><i class="mountain-key"></i>山 防御＋2</span><span><i class="marsh-key"></i>湿地 防御＋1</span></div>
             <div class="legend terrain-legend" id="crossing-legend"><span><i class="river-key"></i>川</span><span><i class="bridge-key"></i>橋</span></div>
             <div class="legend terrain-legend" id="coastal-legend" hidden><span><i class="sea-key"></i>外海</span><span><i class="shoal-key"></i>浅瀬 艦船の移動力2</span><span><i class="road-key"></i>道路</span><span><i class="hill-key"></i>丘陵 防御＋1・車両の移動力2</span><span><i class="ruins-key"></i>廃墟 防御＋2・車両の移動力2</span><span><i class="beach-key"></i>砂浜</span><span><i class="oilfield-key"></i>油田 収入＋2000</span><span><i class="depot-key"></i>補給所 全部隊を半額で回復・収入＋500</span><span><i class="snow-key"></i>雪原 陸上部隊の移動力2</span><span><i class="jungle-key"></i>密林 防御＋2・歩兵系2・車両3</span><span><i class="reef-key"></i>岩礁 艦船は通れない</span><span><i class="fortress-key"></i>要塞 中の地上部隊は防御3・収入＋500</span><span><i class="hospital-key"></i>野戦病院 地上部隊が最大3回復</span></div>
@@ -225,13 +225,23 @@
       <header><h2 id="field-overview-title">全体図</h2><form method="dialog"><button type="submit" autofocus>閉じる</button></form></header>
       <div class="field-dialog-content">
         <p>地図を選ぶと、その場所を表示します。</p>
-        <p class="unit-detail-legend" id="overview-unit-range" hidden><span class="detail-move-key" aria-hidden="true"></span><b id="overview-unit-range-label"></b></p>
+        <div class="overview-legend" id="overview-unit-range" hidden>
+          <b id="overview-unit-name"></b>
+          <span><i class="detail-move-key" aria-hidden="true"></i><span id="overview-unit-range-label"></span></span>
+          <span id="overview-attack-legend" hidden><i class="detail-attack-key" aria-hidden="true"></i><span></span></span>
+        </div>
         <button type="button" class="overview-grid" id="overview-grid" aria-label="表示位置を選ぶ地図" aria-describedby="overview-keyboard"></button>
         <p id="overview-keyboard" class="overview-keyboard">矢印キーで地図上の位置を選び、Enterで移動</p>
         <p id="overview-location" class="overview-location" role="status" aria-atomic="true" hidden></p>
+        <div class="overview-legend" aria-label="全体図の凡例">
+          <span><i class="overview-friendly-key" aria-hidden="true"></i>味方</span>
+          <span><i class="overview-enemy-key" aria-hidden="true"></i>敵</span>
+          <span data-overview-terrain="shoal" hidden><i class="overview-shoal-key" aria-hidden="true"></i>浅瀬</span>
+          <span data-overview-terrain="reef" hidden><i class="overview-reef-key" aria-hidden="true"></i>岩礁</span>
+        </div>
         <div class="overview-jumps" aria-label="マップの表示位置" role="group">
           <button type="button" data-jump="friendly">味方本拠地</button>
-          <button type="button" data-jump="unit">操作中の部隊</button>
+          <button type="button" data-jump="unit">現在の部隊</button>
           <button type="button" data-jump="enemy">敵本拠地</button>
           <button type="button" data-jump="platform" hidden>洋上油田</button>
           <button type="button" data-jump="west-island" hidden>西の離島</button>
@@ -330,7 +340,7 @@
       <p>新しいランダムマップでは、中央道路の要塞・工場、沿岸道路の中立港・都市が争点になります。「全体図」の「洋上油田」で海側の争点を表示できます。洋上油田は哨戒艇で占領でき、所有すると1か所につき毎ターン基準額2,000の収入が入ります。駆逐艦などで哨戒艇を護衛し、艦砲で沿岸の戦闘を支援できます。</p>
       <p>自走砲や戦艦などの間接攻撃は、移動したターンには使えません。兵種ごとの射程と特性は「部隊情報」で確認できます。</p>
       <h3>部隊の輸送</h3>
-      <p>輸送装甲車と輸送ヘリは歩兵系1部隊、輸送艦は歩兵系2部隊または地上車両1部隊を運べます。未行動の乗員を選び、移動範囲内の「乗」マークから移動と搭乗をまとめて指示できます。降ろすときは輸送部隊を選び、「降ろす」から部隊と「降」のマスを指定します。降りた乗員は次のターンから行動できます。輸送部隊が撃破されると乗員も失われます。</p>
+      <p>輸送装甲車と輸送ヘリは歩兵系1部隊、輸送艦は歩兵系2部隊または地上車両1部隊を運べます。未行動の乗員を選び、移動範囲内の「乗」マークから移動と搭乗をまとめて指示できます。「降可」が付いた輸送部隊は、移動済みでも乗員を降ろせます。「降ろす」から乗員と「降」のマスを指定します。降りた乗員は次のターンから行動できます。輸送部隊が撃破されると乗員も失われます。</p>
       <p>「全体図」の「西の離島」「東の離島」で中立都市と補給所を確認できます。輸送艦で砂浜に上陸するか、輸送ヘリで歩兵を降ろして占領します。</p>
       <h3>マップの操作</h3>
       <p>スマホでは盤面を上下左右にスワイプできます。音とCPUの設定は「メニュー」にあります。「次の部隊」で行動できる味方へ、「全体図」で指定した場所へ移動できます。キーボードでは盤面と全体図を矢印キーで移動し、Enterまたはスペースで選べます。敵の手番中の「早送り」は、移動と生産の演出を短縮します。</p>
