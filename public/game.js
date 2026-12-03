@@ -2010,8 +2010,12 @@ function announceEnemyCapture(action, position) {
   }
 }
 
+function islandOrderLabel(order) {
+  return order ? `${siteLabel(order.port)}を${order.kind === 'defend' ? '防衛' : '奪還'}` : '';
+}
+
 function playEnemyAction(action, restoreFocus) {
-  const {enemy, from, to, path, friendly, transport, escort} = action;
+  const {enemy, from, to, path, friendly, transport, escort, islandOrder} = action;
   const site = game.facilityAt(to.x, to.y);
   const capture = !transport && (game.canCaptureSite(enemy.type, site, 'enemy')
     || (!game.scenario && game.headquartersAt(to.x, to.y) === 'friendly' && capturesSites(enemy.type)));
@@ -2023,7 +2027,8 @@ function playEnemyAction(action, restoreFocus) {
   if (!commands.length) commands.push({id: 'wait', label: '待機'});
   const origin = placeName(from.x, from.y);
   const destination = placeName(to.x, to.y);
-  openEnemyMenu('action', `敵${enemy.name}　${origin}${path.length ? ` → ${destination}` : ''}`, commands);
+  const heading = islandOrderLabel(islandOrder) || `${origin}${path.length ? ` → ${destination}` : ''}`;
+  openEnemyMenu('action', `敵${enemy.name}　${heading}`, commands);
   const commandDetail = {move: `${destination} へ移動`, capture: `${destination} を占領`,
     attack: friendly ? `味方${friendly.name}を攻撃` : '', wait: 'その場で待機',
     board: transport?.kind === 'board' ? `${transport.carrier.name}に搭乗` : '',
@@ -2097,10 +2102,10 @@ function playEnemyAction(action, restoreFocus) {
 }
 
 function playEnemyProduction(order, restoreFocus) {
-  const {factory, type} = order;
+  const {factory, type, islandOrder} = order;
   const name = factory.island ? siteLabel(factory) : facilityNames[factory.kind];
   openEnemyMenu('production', `敵の${name}`, [{id: type.id, label: type.name, cost: type.cost}]);
-  showEnemyChoice('factory', null, `資金 ${currency.format(game.funds.enemy)}`);
+  showEnemyChoice('factory', null, islandOrderLabel(islandOrder) || `資金 ${currency.format(game.funds.enemy)}`);
   highlightEnemyRoute(fastEnemyTurn ? [] : [factory]);
   render();
   if (!fastEnemyTurn) followEnemy(factory);
