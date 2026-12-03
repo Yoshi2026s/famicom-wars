@@ -1523,6 +1523,37 @@ function flashMapTile(position, effect, text = '', side = 'friendly') {
   portraitMode.schedule(() => marker.remove(), 940);
 }
 
+const transportArrival = {land: '降車', air: '降下', sea: '上陸'};
+
+function showTransportTransfer(kind, carrier, passenger, approach, enemy = false) {
+  const boarding = kind === 'board';
+  const from = boarding ? approach : carrier;
+  const to = boarding ? carrier : approach;
+  const {domain} = carrier.type;
+  const duration = reducedMapMotion.matches ? 0 : domain === 'land' ? 480 : 660;
+  combatAudio.cue(`transport-${carrier.type.id}-${kind}`);
+  if (!duration) return 0;
+  const tile = tileAt(to);
+  const effect = document.createElement('span');
+  effect.className = 'transport-transfer';
+  effect.dataset.domain = domain;
+  effect.dataset.order = kind;
+  effect.setAttribute('aria-hidden', 'true');
+  effect.style.setProperty('--transfer-x', `${(from.x - to.x) * 100}%`);
+  effect.style.setProperty('--transfer-y', `${(from.y - to.y) * 100}%`);
+  effect.style.setProperty('--transfer-duration', `${duration}ms`);
+  const wake = document.createElement('i');
+  const sprite = new Image();
+  sprite.src = unitImage(passenger.type, enemy, from.x > to.x ? 'left' : 'right');
+  sprite.alt = '';
+  const label = document.createElement('b');
+  label.textContent = boarding ? '搭乗' : transportArrival[domain];
+  effect.append(wake, sprite, label);
+  tile.append(effect);
+  portraitMode.schedule(() => effect.remove(), duration + 100);
+  return duration;
+}
+
 function animateFriendlyMove(unit, from, path, onComplete) {
   const duration = mapUnitMotion[unit.type.id]?.step ?? 80;
   highlightFriendlyRoute([from, ...path]);
@@ -1563,14 +1594,19 @@ function previewCaptureHere(cell, opener) {
 
 function previewTransport(kind, cell, opener, passenger, carrier) {
   const boardUnit = kind === 'board';
-  actionTitle.textContent = boardUnit ? '搭乗を確認' : '降車を確認';
+  const route = boardUnit ? game.boardingRoutes(passenger).get(carrier) : null;
+  if (boardUnit && !route) return;
+  const moving = Boolean(route?.path.length);
+  actionTitle.textContent = moving ? '移動と搭乗を確認' : boardUnit ? '搭乗を確認' : `${transportArrival[carrier.type.domain]}を確認`;
   actionSummary.textContent = boardUnit ? `${passenger.name} → ${carrier.name}`
     : `${passenger.name} → ${placeName(cell.x, cell.y)}`;
-  actionDetail.textContent = boardUnit ? `搭乗すると${passenger.name}の行動が終了します。`
+  actionDetail.textContent = moving ? `移動力を${route.cost}使って搭乗し、${passenger.name}の行動が終了します。`
+    : boardUnit ? `搭乗すると${passenger.name}の行動が終了します。`
     : `降車すると${carrier.name}の行動が終了します。`;
-  actionConfirm.textContent = boardUnit ? '乗せる' : '降ろす';
+  actionConfirm.textContent = moving ? '移動して搭乗' : boardUnit ? '乗せる' : '降ろす';
   renderActionUnit(carrier);
   pendingAction = {cell, opener, transport: kind, passenger, carrier};
+  if (moving) highlightFriendlyRoute([passenger, ...route.path, carrier]);
   actionDialog.setAttribute('data-transport', '');
   cell.button.classList.add('action-pending');
   combatAudio.cue('open');
@@ -1580,19 +1616,29 @@ function previewTransport(kind, cell, opener, passenger, carrier) {
 
 function commitTransport({transport, passenger, carrier, cell}) {
   const boardUnit = transport === 'board';
+  const from = {x: passenger.x, y: passenger.y};
+  const route = boardUnit ? game.boardingRoutes(passenger).get(carrier) : null;
   const completed = boardUnit
-    ? game.activeUnit === passenger && game.boardUnit(passenger, carrier)
+    ? route && game.activeUnit === passenger && game.boardUnit(passenger, carrier)
     : game.activeUnit === carrier && game.unloadUnit(carrier, passenger, cell.x, cell.y);
   pendingAction = undefined;
+  cell.button.classList.remove('action-pending');
   actionDialog.close();
   clearMapDetails();
-  if (completed) {
-    saveProgress();
-    combatAudio.cue('confirm');
+  if (completed) saveProgress();
+  const finish = () => {
+    highlightFriendlyRoute([]);
+    render();
+    focusTransportTarget(cell);
+    if (completed) showTransportTransfer(transport, carrier, passenger,
+      boardUnit ? route.path.at(-1) ?? from : cell);
+  };
+  if (completed && route?.path.length && !reducedMapMotion.matches) {
+    combatAudio.playMove(passenger.type);
+    animateFriendlyMove(passenger, from, route.path, finish);
+  } else {
+    finish();
   }
-  render();
-  focusTransportTarget(cell);
-  if (completed) flashMapTile(cell, 'deploy', boardUnit ? '搭乗' : '降車');
 }
 
 function previewAction(cell, opener) {
@@ -1797,6 +1843,7 @@ actionDialog.addEventListener('close', () => {
     return;
   }
   const {button} = pendingAction.cell;
+  if (pendingAction.transport === 'board') highlightFriendlyRoute([]);
   clearMapDetails();
   pendingAction = undefined;
   button.classList.remove('action-pending');
@@ -1882,7 +1929,7 @@ function playEnemyAction(action, restoreFocus) {
   if (path.length) commands.push({id: 'move', label: '移動'});
   if (capture) commands.push({id: 'capture', label: '占領'});
   if (friendly) commands.push({id: 'attack', label: '攻撃'});
-  if (transport) commands.push({id: transport.kind, label: transport.kind === 'board' ? '搭乗' : '降車'});
+  if (transport) commands.push({id: transport.kind, label: transport.kind === 'board' ? '搭乗' : transportArrival[enemy.type.domain]});
   if (!commands.length) commands.push({id: 'wait', label: '待機'});
   const origin = placeName(from.x, from.y);
   const destination = placeName(to.x, to.y);
@@ -1927,8 +1974,14 @@ function playEnemyAction(action, restoreFocus) {
     saveProgress();
     const record = game.enemyActions.at(-1);
     if (record.transport) {
-      const position = transport.kind === 'board' ? transport.carrier : transport.landing;
-      flashMapTile(position, 'deploy', transport.kind === 'board' ? '搭乗' : '降車', 'enemy');
+      const boarding = transport.kind === 'board';
+      render();
+      const duration = showTransportTransfer(transport.kind, boarding ? transport.carrier : enemy,
+        boarding ? enemy : transport.passenger, boarding ? to : transport.landing, true);
+      if (duration) {
+        portraitMode.schedule(() => runEnemyTurn(restoreFocus), duration);
+        return;
+      }
     } else announceEnemyCapture(record, to);
     runEnemyTurn(restoreFocus);
   }

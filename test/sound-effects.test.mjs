@@ -26,6 +26,20 @@ function check(samples, kind) {
   return peak;
 }
 
+test('輸送3種の搭乗・降車音はそれぞれ異なり、音割れしない', () => {
+  const audio = load();
+  const clips = [];
+  for (const id of ['apc', 'transportheli', 'landingcraft']) {
+    for (const order of ['board', 'unload']) {
+      const cue = `transport-${id}-${order}`;
+      const clip = audio.synthesize(cue, 22050);
+      check(clip, cue);
+      assert.ok(clips.every(other => !Buffer.from(other.buffer).equals(Buffer.from(clip.buffer))), cue);
+      clips.push(clip);
+    }
+  }
+});
+
 test('全24兵種の被弾・撃破音と攻撃できる21兵種の発射音が割れずに鳴る', () => {
   const audio = load();
   assert.equal(units.length, 24);
