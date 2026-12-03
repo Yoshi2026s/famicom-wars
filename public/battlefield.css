@@ -102,6 +102,7 @@ body:has(dialog[open]) .map-speech { visibility: hidden; }
 .field-tools button:first-child { background: #d7ede1; border-color: #afc8b7; color: #23443c; }
 .field-tools button:active { filter: brightness(.9); }
 .field-tools button[aria-disabled="true"] { opacity: .7; }
+#field-next-count:not([hidden]) { display: block; font-size: 11px; line-height: 1.1; }
 .field-status {
   display: flex;
   align-items: center;
@@ -894,6 +895,7 @@ html.move-staged .orders-actions, html.move-staged .detail-open { visibility: hi
 #menu-surrender { margin-top: 10px; }
 .game-menu form button { width: 100%; min-height: 48px; margin: 0; }
 .menu-confirm p { margin: 0 0 4px; line-height: 1.5; }
+.menu-confirm-review:not([hidden]) { display: block; width: 100%; min-height: 48px; margin: 10px 0 0; }
 .menu-confirm-buttons { display: flex; gap: 16px; margin-top: 14px; }
 .menu-confirm-buttons button { flex: 1; margin: 0; min-height: 52px; padding-inline: 6px; justify-content: center; text-align: center; }
 .menu-confirm-buttons .danger { background: #b5452f; border-color: #7d2a1b; color: #fff; }

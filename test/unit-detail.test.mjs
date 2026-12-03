@@ -49,6 +49,50 @@ test('次の行動での移動範囲と攻撃範囲を、行動済みでも敵�
   assert.ok(reach.move.size > 0);
 });
 
+const savedUnit = (type, x, y, props) => ({type, x, y, hp: 10, readyTurn: 1, moved: false, attacked: false, ...props});
+function orderFixture(friendlyUnits, enemyUnits) {
+  const snapshot = new BattleMap('coastal').crossingSnapshot();
+  const game = BattleMap.fromCrossingSnapshot({...snapshot, friendlyUnits, enemyUnits});
+  assert.ok(game);
+  return game;
+}
+
+test('行動できる部隊の判定は足止め・生産直後の部隊を除き、移動範囲の選択に依存しない', () => {
+  const game = orderFixture([
+    savedUnit('apc', 4, 8), savedUnit('infantry', 11, 9), savedUnit('scout', 12, 10, {readyTurn: 2}),
+  ], [[3, 8], [5, 8], [4, 7], [4, 9]].map(([x, y]) => savedUnit('tank', x, y)));
+  const [blocked, ready, produced] = game.friendlyUnits;
+  const before = game.crossingSnapshot();
+  assert.deepEqual([blocked, ready, produced].map(unit => game.availableOrder(unit)), [null, 'move', null]);
+  assert.deepEqual(game.crossingSnapshot(), before);
+  game.choose(blocked.x, blocked.y);
+  assert.equal(game.movementTargets().size, 0);
+  game.choose(ready.x, ready.y);
+  const [target] = game.movementTargets().values();
+  assert.ok(game.stageMove(target.x, target.y));
+  assert.equal(game.availableOrder(ready), null, '仮移動中は先に移動を確定する');
+  assert.ok(game.cancelMove());
+  assert.equal(game.availableOrder(ready), 'move');
+  assert.ok(game.beginEnemyTurn());
+  assert.equal(game.availableOrder(ready), null);
+});
+
+test('その場の占領、移動後の攻撃、搭乗・降車も残り行動に含める', () => {
+  const game = orderFixture([
+    savedUnit('infantry', 10, 6), savedUnit('scout', 14, 7, {moved: true}),
+    savedUnit('apc', 5, 8), savedUnit('infantry', 4, 8),
+  ], [savedUnit('tank', 15, 7)]);
+  const [capturer, scout, carrier, passenger] = game.friendlyUnits;
+  assert.equal(game.availableOrder(capturer), 'capture');
+  assert.equal(game.availableOrder(scout), 'attack');
+  assert.equal(game.availableOrder(passenger), 'board');
+  assert.ok(game.boardUnit(passenger, carrier));
+  assert.equal(game.availableOrder(carrier), 'unload');
+  assert.equal(game.availableOrder(passenger), null);
+  scout.attacked = true;
+  assert.equal(game.availableOrder(scout), null);
+});
+
 test('CPUの強さは3段階で、収入に反映され、保存と再開でも維持される', () => {
   assert.deepEqual(BattleMap.difficulties, ['easy', 'normal', 'hard']);
   const incomes = {};
