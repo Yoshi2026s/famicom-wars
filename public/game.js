@@ -1262,7 +1262,17 @@ function drawOverview() {
   const unitJump = fieldOverview.querySelector('[data-jump="unit"]');
   unitJump.hidden = !inspected && Boolean(game.activeUnit.standby);
   unitJump.textContent = inspected ? 'この部隊' : '現在の部隊';
-  fieldOverview.querySelector('[data-jump="platform"]').hidden = !game.sites.some(site => site.kind === 'platform');
+  const roads = MapGenerator.landCrossings(game.scenario?.map);
+  const platforms = game.sites.filter(site => site.kind === 'platform');
+  const splitCoasts = platforms.length === 2 && platforms[0].y !== platforms[1].y;
+  const platformJump = fieldOverview.querySelector('[data-jump="platform"]');
+  platformJump.hidden = !platforms.length;
+  platformJump.textContent = splitCoasts ? '北の油田' : '洋上油田';
+  platformJump.setAttribute('aria-label', splitCoasts ? '北の洋上油田' : '洋上油田');
+  fieldOverview.querySelector('[data-jump="south-platform"]').hidden = !splitCoasts;
+  for (const edge of ['north', 'south']) {
+    fieldOverview.querySelector(`[data-jump="${edge}-road"]`).hidden = roads.length !== 2;
+  }
   document.getElementById('overview-island-port-key').hidden = !game.sites.some(site => site.island && site.kind === 'port');
   for (const edge of ['west', 'east']) {
     fieldOverview.querySelector(`[data-jump="${edge}-island"]`).hidden = !islandCity(edge);
@@ -2247,9 +2257,18 @@ for (const button of fieldOverview.querySelectorAll('[data-jump]')) {
   button.addEventListener('click', () => {
     const destination = button.dataset.jump;
     const unit = overviewUnit() ?? game.activeUnit;
-    if (destination === 'platform') {
-      const sites = game.sites.filter(site => site.kind === 'platform');
-      const target = sites.find(site => site.owner !== 'friendly') ?? sites[0];
+    if (destination.endsWith('-road')) {
+      const roads = MapGenerator.landCrossings(game.scenario?.map);
+      const target = destination === 'north-road' ? roads[0] : roads[1];
+      if (target) jumpToFieldLocation(target);
+      return;
+    }
+    if (destination === 'platform' || destination === 'south-platform') {
+      const sites = game.sites.filter(site => site.kind === 'platform').sort((a, b) => a.y - b.y);
+      const south = sites.at(-1);
+      const splitCoasts = sites[0]?.y !== south?.y;
+      const target = splitCoasts ? (destination === 'south-platform' ? south : sites[0])
+        : sites.find(site => site.owner !== 'friendly') ?? sites[0];
       if (target) jumpToFieldLocation(target);
       return;
     }

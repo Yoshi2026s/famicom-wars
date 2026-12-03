@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import BattleMap from '../public/rules.js';
+import coastalV7 from './fixtures/coastal-v7-seed-1.json' with {type: 'json'};
 
 const savedUnit = (type, x, y, props) => ({type, x, y, hp: 10, readyTurn: 1, moved: false, attacked: false, ...props});
 const roundTrip = game => BattleMap.fromCrossingSnapshot(JSON.parse(JSON.stringify(game.crossingSnapshot())));
+const previousIslands = () => new BattleMap('coastal', {map: coastalV7});
 
 function coastalUnits(friendlyUnits, enemyUnits, props) {
   const snapshot = new BattleMap('coastal').crossingSnapshot();
@@ -211,7 +213,7 @@ test('CPUは輸送艦で離島に上陸し、降車直前の中断・再開で�
 test('CPU歩兵と車両は同じ手番に移動して搭乗し、予告からの再開でも重複しない', () => {
   const coastal = new BattleMap('coastal').crossingSnapshot();
   coastal.enemyUnits = [savedUnit('apc', 21, 7), savedUnit('infantry', 23, 7)];
-  const islands = BattleMap.newMatch('coastal', 1).crossingSnapshot();
+  const islands = previousIslands().crossingSnapshot();
   islands.enemyUnits = [savedUnit('landingcraft', 32, 25), savedUnit('tank', 30, 24)];
   for (const snapshot of [coastal, islands]) {
     const game = BattleMap.fromCrossingSnapshot(snapshot);
@@ -241,7 +243,7 @@ test('CPU歩兵と車両は同じ手番に移動して搭乗し、予告から�
 });
 
 test('艦艇と航空機が輸送艦より先に行動し、航路を脅かす部隊を攻撃する', () => {
-  const snapshot = BattleMap.newMatch('coastal', 1).crossingSnapshot();
+  const snapshot = previousIslands().crossingSnapshot();
   snapshot.friendlyUnits = [savedUnit('submarine', 22, 29), savedUnit('helicopter', 24, 27), savedUnit('fighter', 29, 26)];
   snapshot.activeUnit = 0;
   snapshot.enemyUnits = [savedUnit('landingcraft', 24, 29), savedUnit('infantry', 31, 24, {carriedBy: 0}),
@@ -264,7 +266,7 @@ test('艦艇と航空機が輸送艦より先に行動し、航路を脅かす�
 });
 
 test('危険な岸に着けず、同じ離島へ別の浜から上陸する', () => {
-  const snapshot = BattleMap.newMatch('coastal', 1).crossingSnapshot();
+  const snapshot = previousIslands().crossingSnapshot();
   snapshot.enemyUnits = [savedUnit('landingcraft', 24, 29), savedUnit('infantry', 31, 24, {carriedBy: 0})];
   const clear = BattleMap.fromCrossingSnapshot(snapshot);
   const approach = clear.planEnemyAction(clear.enemyUnits[0]);
@@ -285,7 +287,7 @@ test('危険な岸に着けず、同じ離島へ別の浜から上陸する', ()
 });
 
 test('敵航空機が輸送艦を脅かすと哨戒艇がいても対空護衛を建造する', () => {
-  const snapshot = BattleMap.newMatch('coastal', 1).crossingSnapshot();
+  const snapshot = previousIslands().crossingSnapshot();
   snapshot.friendlyUnits = [savedUnit('helicopter', 24, 27)];
   snapshot.activeUnit = 0;
   snapshot.enemyUnits = [savedUnit('landingcraft', 24, 29), savedUnit('infantry', 31, 24, {carriedBy: 0}),
@@ -304,7 +306,7 @@ test('敵航空機が輸送艦を脅かすと哨戒艇がいても対空護衛�
 });
 
 function islandPortSnapshot(eastOwner, westOwner = 'neutral') {
-  const game = BattleMap.newMatch('coastal', 1);
+  const game = previousIslands();
   const snapshot = game.crossingSnapshot();
   game.sites.forEach((site, index) => {
     if (site.island) snapshot.sites[index].owner = site.x > game.width / 2 ? eastOwner : westOwner;
@@ -335,7 +337,7 @@ test('CPUは別の離島を奪うより敵兵が迫る自軍港への増援を�
 
 test('艦砲と航空援護に続いて上陸し、歩兵が敵軍の占領した離島港を奪還する', () => {
   const snapshot = islandPortSnapshot('friendly');
-  const {x, y} = BattleMap.newMatch('coastal', 1).headquarters.friendly;
+  const {x, y} = coastalV7.headquarters.friendly;
   snapshot.friendlyUnits = [savedUnit('infantry', x, y), savedUnit('infantry', 23, 28, {hp: 2}), savedUnit('helicopter', 24, 27)];
   snapshot.enemyUnits = [savedUnit('landingcraft', 24, 29), savedUnit('infantry', 31, 24, {carriedBy: 0}),
     savedUnit('destroyer', 25, 29), savedUnit('fighter', 24, 26)];

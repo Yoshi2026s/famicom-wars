@@ -1061,6 +1061,12 @@ class BattleMap {
     const airThreats = living.filter(unit => expedition.some(carrier => this.#threatens(unit, carrier, carrier.type)));
     const spareCapturer = units.some(unit => canCapture(unit.type)
       && (unit.carrier || !fronts.some(front => front.tiles.has(`${unit.x},${unit.y}`))));
+    const landingCraft = coastalTypes.get('landingcraft');
+    const openCoasts = mapGenerator.landCrossings(this.scenario.map).length === 2;
+    const earlySeaLift = openCoasts && this.turn <= 4 && !numbers(landingCraft.id) && this.sites.some(site =>
+      site.kind === 'port' && site.owner === 'enemy' && !site.island
+      && this.#transportGoals(landingCraft, site, fronts).some(goal => goal.kind === 'port' && distanceBetween(site, goal) <= 16)
+      && units.some(unit => deployed(unit) && canCapture(unit.type) && distanceBetween(unit, site) <= 13));
     const islandCoverage = new Map(fronts.map(front => [front, {
       [sea]: warships.filter(unit => distanceBetween(unit, front.port) <= unit.type.movement + unit.type.maxRange
         && front.threats.some(foe => this.#threatens(unit, foe, foe.type))).length,
@@ -1078,14 +1084,18 @@ class BattleMap {
       if (factory.owner !== 'enemy' || this.#factoryStatus(factory) !== 'ready') continue;
       for (const type of this.productionChoices(factory)) {
         if (type.transport) {
-          if (numbers(type.id) || type.cost > this.funds.enemy) continue;
-          const pickupDistance = type.movement + (type.domain === sea ? 5 : 3);
+          if (numbers(type.id) || (earlySeaLift && type.domain === air)) continue;
+          const pickupDistance = type.movement + (type.domain === sea ? (openCoasts ? 8 : 5) : 3);
           const passengers = units.filter(unit => deployed(unit) && canCapture(unit.type) && cargoSpace(type, unit.type)
             && distanceBetween(unit, factory) <= pickupDistance);
           const goal = this.#transportGoals(type, factory, fronts)[0];
           if (!passengers.length || !goal || (!goal.island && distanceBetween(factory, goal) <= 8)) continue;
           const score = (goal.island ? 32 : 21) + (type.domain === sea && goal.kind === 'port' ? 2 : 0)
-            - distanceBetween(factory, goal) / type.movement;
+            - distanceBetween(factory, goal) / type.movement + (earlySeaLift && type.domain === sea ? 8 : 0);
+          if (type.cost > this.funds.enemy) {
+            if (earlySeaLift && type.domain === sea && type.cost <= savings) reserveScore = Math.max(reserveScore, score);
+            continue;
+          }
           if (score > bestScore) {
             bestScore = score;
             const front = fronts.find(front => front.port === goal);
