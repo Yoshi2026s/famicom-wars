@@ -26,11 +26,14 @@ function check(samples, kind) {
   return peak;
 }
 
-test('戦闘画面の全兵種に専用の発射・被弾・撃破音があり、割れずに鳴る', () => {
+test('全24兵種の被弾・撃破音と攻撃できる21兵種の発射音が割れずに鳴る', () => {
   const audio = load();
-  assert.equal(units.length, 21);
-  for (const {id: unit} of units) {
-    check(audio.synthesize(`shot-${unit}`, 22050, 1), `shot-${unit}`);
+  assert.equal(units.length, 24);
+  assert.equal(units.filter(unit => !unit.transport).length, 21);
+  for (const {id: unit, transport} of units) {
+    const shot = audio.synthesize(`shot-${unit}`, 22050, 1);
+    if (transport) assert.equal(shot.length, 0);
+    else check(shot, `shot-${unit}`);
     for (const domain of ['land', 'sea', 'air']) {
       check(audio.synthesize(`impact-${unit}:${domain}`, 22050), `impact-${unit}:${domain}`);
       check(audio.synthesize(`defeat-${unit}:${domain}`, 22050), `defeat-${unit}:${domain}`);
@@ -53,12 +56,15 @@ test('全兵種が専用の発射間隔・閃光・被弾・撃破の組み合�
   const bodies = new Set();
   for (const unit of units) {
     const {cadence, round, muzzle, color, hit, loss, size} = unitEffects.profile(unit.id);
-    assert.ok(cadence.length > 0 && cadence.length <= 6, unit.id);
-    assert.ok(cadence.every((time, index) => time >= 0 && (!index || time > cadence[index - 1])), unit.id);
-    attacks.add(JSON.stringify([cadence, round, muzzle, color]));
+    if (unit.transport) assert.equal(cadence.length, 0, unit.id);
+    else {
+      assert.ok(cadence.length > 0 && cadence.length <= 6, unit.id);
+      assert.ok(cadence.every((time, index) => time >= 0 && (!index || time > cadence[index - 1])), unit.id);
+      attacks.add(JSON.stringify([cadence, round, muzzle, color]));
+    }
     bodies.add(JSON.stringify([hit, loss, size]));
   }
-  assert.deepEqual([attacks.size, bodies.size], [units.length, units.length]);
+  assert.deepEqual([attacks.size, bodies.size], [21, 24]);
 });
 
 test('全兵種の被弾・撃破で、対応する破片が実際に生成される', () => {

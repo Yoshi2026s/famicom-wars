@@ -22,6 +22,7 @@ const combatAudio = (() => {
     tank: 'cannon', heavytank: 'heavyCannon', artillery: 'howitzer', support: 'supportRound', rocket: 'salvo',
     striker: 'airSalvo', helicopter: 'heliRocket', fighter: 'missile', drone: 'droneMissile', destroyer: 'shipMissile',
     samlauncher: 'sam', cruiser: 'fleetSam', bomber: 'bomb', battleship: 'navalGun', submarine: 'torpedo',
+    apc: null, transportheli: null, landingcraft: null,
   };
   const footKinds = new Set(['infantry', 'antitank', 'mortar']);
   const airWeapons = new Set(['airSalvo', 'heliRocket', 'missile', 'droneMissile', 'bomb']);
@@ -33,7 +34,7 @@ const combatAudio = (() => {
     infantry: 169, antitank: 204, mortar: 251, scout: 406, antiair: 348, support: 283, artillery: 231,
     rocket: 316, samlauncher: 269, tank: 189, heavytank: 146, drone: 690, fighter: 498,
     helicopter: 330, striker: 388, bomber: 252, patrol: 357, destroyer: 226, cruiser: 187,
-    battleship: 134, submarine: 164,
+    battleship: 134, submarine: 164, apc: 301, transportheli: 271, landingcraft: 201,
   };
   // Mechanical detail on contact and on loss. Pitch sets the scale of the
   // body; the two textures keep similarly sized units recognizable by ear.
@@ -45,6 +46,7 @@ const combatAudio = (() => {
     battleship: ['hull', 'magazine'], antitank: ['cloth', 'tube'], heavytank: ['plate', 'turret'],
     drone: ['electric', 'electric'], submarine: ['bubble', 'bubble'], mortar: ['grit', 'tube'],
     samlauncher: ['electric', 'rack'], cruiser: ['rattle', 'spray'], striker: ['air', 'engine'],
+    apc: ['cargoDoor', 'suspension'], transportheli: ['tandem', 'tandem'], landingcraft: ['ramp', 'flood'],
   };
   // Peak level of each cue after normalising; map and menu sounds stay below the battle.
   const levels = {shot: .73, impact: .72, defeat: .81, accent: .66, move: .34, ui: .32, jingle: .5};
@@ -224,6 +226,30 @@ const combatAudio = (() => {
           for (const lag of [0, .075, .148, .24]) tone({at: at + lag, dur: fatal ? .32 : .13, amp: .32,
             f: [pitch * (1.8 + lag), pitch * .73], decay: 12, tremolo: 21});
           break;
+        case 'cargoDoor':
+          metal(at, .63, 1.15);
+          tone({at: at + .055, dur: .24, amp: .5, f: [pitch * 2.3, pitch * 1.8], wave: 'triangle', decay: 13});
+          break;
+        case 'suspension':
+          for (const lag of [0, .078, .19]) thud(at + lag, .49);
+          whoosh(at + .11, .42, 2800, 630, .46);
+          break;
+        case 'tandem':
+          tone({at, dur: fatal ? .72 : .28, amp: .55, f: [pitch * 1.66, pitch * .57], wave: 'triangle',
+            tremolo: fatal ? 14 : 27, decay: fatal ? 3.6 : 9});
+          tone({at: at + .042, dur: fatal ? .65 : .23, amp: .39, f: [pitch * 1.84, pitch * .81], wave: 'triangle',
+            tremolo: fatal ? 19 : 34, decay: fatal ? 4.8 : 11});
+          if (fatal) metal(at + .33, .51, .91);
+          break;
+        case 'ramp':
+          metal(at, .6, .76);
+          metal(at + .082, .53, .61);
+          splash(at + .12, .45, .42);
+          break;
+        case 'flood':
+          tone({at, dur: .64, amp: .51, f: [pitch * 2.2, pitch * .65], decay: 4.4, wave: 'triangle', tremolo: 8});
+          splash(at + .17, 1.42, .92);
+          break;
       }
     }
     function notes(sequence, {wave = 'triangle', amp = .3, decay = 5, step = .09, at = 0, gap = 0, attack = .004} = {}) {
@@ -236,6 +262,7 @@ const combatAudio = (() => {
     }
 
     if (stage === 'shot') {
+      if (weapons[unit] === null) return new Float32Array(0);
       const offset = () => rnd() * .006;
       const weapon = weapons[unit] ?? 'cannon';
       switch (weapon) {

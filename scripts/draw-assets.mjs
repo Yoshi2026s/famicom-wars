@@ -1097,14 +1097,54 @@ const unitSilhouettes = {
     '...xxssssssssssssssbxxxxx...',
     '.cc..xxxxxxxxxxxxxxx....cc..',
   ],
+  apc: [
+    '.......xxxxxxxxxxx..........',
+    '.....xxhhhhhhhhhhhxx........',
+    '....xhhbccbbccbbhhbdxx......',
+    '...xxhbbbbbbbbbbbhcddhxx....',
+    '..xhhbbbbbbbbbbbbbxcddhhxx..',
+    '.xxhhhhhhhhhhhhhhbbbbbbbehx.',
+    '.xbsbbbbbbbsbbbbbbbsbbbbsbx.',
+    '.xxssssssssssssssssssssssxx.',
+    '..xxwxx..xxwxx....xxwxx.....',
+    '...xxx....xxx......xxx......',
+  ],
+  transportheli: [
+    '..xxxxxxxxx....xxxxxxxxxx...',
+    '......xhx.........xhx.......',
+    '......xxx.........xxx.......',
+    '....xxhhxx.......xxhxxx.....',
+    '...xxhbbbhxxxxxxxhhbbhxx....',
+    '..xhhbbbbbbbbbbbbbbbbbhhxx..',
+    '..xhbcdccbcdccbchhccbbhcdhx.',
+    '..xhsbbbbbbbbbbbbbbbbbbbsbx.',
+    '...xxssssssssssssssssssssx..',
+    '.....xxxxxxxxxxxxxxxxxxx....',
+    '......xwx............xwx....',
+  ],
+  landingcraft: [
+    '.....xx.....................',
+    '.....x......................',
+    '.....x......................',
+    '....xxxxxxx.................',
+    '...xhccdccbxx...............',
+    '...xhhhhbbbbx..........xx...',
+    '..xxbbbbbbbsxxxxxhhhhxxhbx..',
+    '.xhhhhhhhhhhhhhhhbbbbhbbbx..',
+    '.xbsbbbbbbbsbbbbbbbsxbbbbx..',
+    '..xsssssssssssssssssxbbxx...',
+    '...xxssssssssssssssxxxx.....',
+    '.....xxxxxxxxxxxxxxxx..cc...',
+    '.cc..cc..............cc.....',
+  ],
 };
 const coastalUnitColors = {
   friendly: {x: '172f43', h: '9cdddd', b: '4b96a4', s: '2c607b', d: '234356', c: 'e0eee2', w: '637783', e: 'ffe2a8'},
   enemy: {x: '402a39', h: 'fac69b', b: 'c37763', s: '8f5055', d: '623949', c: 'ffe7bf', w: '8a6f75', e: 'f7dd9e'},
 };
 for (const [type, rows] of Object.entries(unitSilhouettes)) {
-  const domain = ['patrol', 'destroyer', 'battleship'].includes(type) ? 'sea'
-    : ['helicopter', 'fighter', 'bomber'].includes(type) ? 'air' : 'land';
+  const domain = ['patrol', 'destroyer', 'battleship', 'landingcraft'].includes(type) ? 'sea'
+    : ['helicopter', 'fighter', 'bomber', 'transportheli'].includes(type) ? 'air' : 'land';
   const bottom = {sea: 52, air: 42, land: 50}[domain];
   for (const [side, palette] of Object.entries(coastalUnitColors)) {
     const enemy = side === 'enemy';

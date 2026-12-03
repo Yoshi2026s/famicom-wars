@@ -3,10 +3,11 @@
 // facilities and the same distances. A layout is accepted only when every route the
 // game needs exists (see validateGeneratedMap); otherwise the next seed is tried.
 (() => {
-  const width = 40;
-  const height = 26;
+  const width = 44;
+  const height = 30;
   const half = width / 2;
-  const version = 5;
+  const navalVersion = 5;
+  const version = 6;
 
   function rng(seed) {
     let s = seed >>> 0 || 1;
@@ -106,6 +107,32 @@
     return path.reverse();
   }
 
+  function placeIsland(grid, sites, north, variant) {
+    const shoreY = depth => north ? depth : height - 1 - depth;
+    const x = half - 3;
+    const city = {x, y: shoreY(1)};
+    const depot = {x, y: shoreY(2)};
+    const tiles = [
+      {...city, id: 'd'}, {...depot, id: 'd'},
+      {x: x - 1, y: shoreY(1), id: 'a'},
+      {x: x + 1, y: shoreY(2), id: 'a'},
+      {x: x - 1, y: shoreY(variant ? 2 : 3), id: variant ? 'f' : 'p'},
+      {x, y: shoreY(3), id: variant ? 'f' : 'p'},
+    ];
+    for (const tile of tiles) grid[tile.y][tile.x] = tile.id;
+    // Preserve an open channel around the island even where a reef bank formed first.
+    for (const tile of tiles) {
+      for (const [dx, dy] of steps) {
+        const coastX = tile.x + dx, coastY = tile.y + dy;
+        if (inside(coastX, coastY) && grid[coastY][coastX] === 'e') grid[coastY][coastX] = 'o';
+      }
+    }
+    sites.push(
+      {...city, kind: 'city', owner: 'neutral', island: true},
+      {...depot, kind: 'depot', owner: 'neutral', island: true},
+    );
+  }
+
   function attempt(seed) {
     const random = rng(seed);
     const pick = list => list[Math.floor(random() * list.length)];
@@ -186,8 +213,8 @@
     for (const {x, y} of mainRoad) grid[y][x] = 'd';
     const besideMain = (spot, gap) => mainRoad.some(tile => distance(spot, tile) <= gap);
     const inlandFront = spot => spot.x >= 12 && spot.x <= 18 && !coast(spot.x, spot.y);
-    if (!place('fortress', 'neutral', spot => inlandFront(spot) && besideMain(spot, 1))
-      || !place('factory', 'neutral', spot => inlandFront(spot) && besideMain(spot, 2))
+    const fortress = place('fortress', 'neutral', spot => inlandFront(spot) && besideMain(spot, 1));
+    if (!fortress || !place('factory', 'neutral', spot => inlandFront(spot) && besideMain(spot, 2))
       || !place('depot', 'neutral', spot => spot.x >= 8 && spot.x <= 13 && distance(spot, hq) >= 5 && besideMain(spot, 2))
       || !place('hospital', 'neutral', spot => spot.x >= 9 && spot.x <= 15 && distance(spot, hq) >= 6 && besideMain(spot, 3))
       || !place('oilfield', 'neutral', spot => inlandFront(spot) && spot.x >= 14 && besideMain(spot, 4))
@@ -219,8 +246,12 @@
     const ridge = noiseField(random, 2.6);
     // Keep the mix playable: at most about 1 in 11 land tiles are mountains and 1 in 5 forests,
     // taking the highest ridges and densest cover first so they still form clusters.
+    // Leave an exposed approach beside the fortress when adding cover.
+    const clearing = steps.map(([dx, dy]) => ({x: fortress.x + dx, y: fortress.y + dy}))
+      .find(({x, y}) => grid[y]?.[x] === 'p');
+    if (!clearing) return null;
     const open = landTiles.filter(({x, y}) => grid[y][x] === 'p' && !taken.has(`${x},${y}`)
-      && Math.abs(x - hq.x) + Math.abs(y - hq.y) > 1);
+      && (x !== clearing.x || y !== clearing.y) && Math.abs(x - hq.x) + Math.abs(y - hq.y) > 1);
     const ranked = (score, limit, filter) => open.filter(spot => grid[spot.y][spot.x] === 'p' && filter(spot) && score(spot) > 0)
       .sort((a, b) => score(b) - score(a)).slice(0, limit);
     // Mountains never wall a facility in: tanks must be able to drive to every site.
@@ -237,6 +268,8 @@
     const rubble = noiseField(random, 1.6);
     for (const {x, y} of ranked(({x, y}) => rubble(x, y) - .55, Math.round(landTiles.length / 40), ({x}) => x >= 8)) grid[y][x] = 'u';
     for (const {x, y} of ranked(({x, y}) => cover(x, y) - .2, Math.round(landTiles.length / 14), ({x, y}) => coast(x, y))) grid[y][x] = 'a';
+
+    placeIsland(grid, sites, north, random() < .5);
 
     const west = grid.map(row => row.join(''));
     const terrain = west.map(row => row + [...row].reverse().join(''));
@@ -272,17 +305,19 @@
         queue.push({x: nx, y: ny});
       }
     }
-    return ({x, y}) => x >= 0 && x < map.width && y >= 0 && y < map.height && seen[index(x, y)] === 1;
+    const includes = ({x, y}) => x >= 0 && x < map.width && y >= 0 && y < map.height && seen[index(x, y)] === 1;
+    return {includes, tiles: queue};
   }
 
   function validateGeneratedMap(map, requireVehicleAccess = false) {
     if (!map || map.terrain.length !== map.height || map.terrain.some(row => row.length !== map.width)) return false;
     const {friendly, enemy} = map.headquarters;
-    const onFoot = reach(map, friendly, 'infantry');
-    const byTank = reach(map, friendly, 'tank');
+    const onFoot = reach(map, friendly, 'infantry').includes;
+    const byTank = reach(map, friendly, 'tank').includes;
     if (!onFoot(enemy) || !byTank(enemy)) return false;
     const platforms = map.sites.filter(site => site.kind === 'platform');
     const ports = map.sites.filter(site => site.kind === 'port');
+    const islands = map.version === version ? map.sites.filter(site => site.island === true) : [];
     for (const site of map.sites) {
       const id = map.terrain[site.y][site.x];
       if (site.kind === 'platform') {
@@ -290,15 +325,28 @@
         continue;
       }
       if (id !== 'p' && id !== 'd') return false;
-      // Only new layouts must also allow a tank to reach every facility.
-      if (!onFoot(site) || (requireVehicleAccess && !byTank(site))) return false;
-    }
-    if (ports.length) {
-      const bySea = reach(map, ports[0], 'ship');
-      if (!ports.every(bySea) || !platforms.every(bySea)) return false;
+      if (islands.includes(site)) {
+        if (onFoot(site) || site.owner !== 'neutral' || !['city', 'depot'].includes(site.kind)) return false;
+      } else if (!onFoot(site) || (requireVehicleAccess && !byTank(site))) return false;
     }
     if (platforms.length && !ports.length) return false;
-    if (map.version === version && (platforms.length !== 2 || ports.filter(site => site.owner === 'neutral').length !== 2)) return false;
+    const bySea = ports.length ? reach(map, ports[0], 'ship').includes : () => false;
+    if (!ports.every(bySea) || !platforms.every(bySea)) return false;
+    if ((map.version === navalVersion || map.version === version)
+      && (platforms.length !== 2 || ports.filter(site => site.owner === 'neutral').length !== 2)) return false;
+    if (map.version === version) {
+      // At least one city and one depot on each side must be served by a sea landing.
+      const matches = (site, kind) => site.kind === kind && site.x < map.width / 2;
+      if (islands.length !== 4 || !['city', 'depot'].every(kind => islands.some(site => matches(site, kind)))) return false;
+      for (const site of islands) {
+        if (!islands.some(other => other.kind === site.kind && other.y === site.y && other.x === map.width - 1 - site.x)) return false;
+        const {tiles} = reach(map, site, 'infantry');
+        if (!tiles.some(land => steps.some(([dx, dy]) => {
+          const water = {x: land.x + dx, y: land.y + dy};
+          return isWater(map.terrain[water.y]?.[water.x]) && bySea(water);
+        }))) return false;
+      }
+    }
     const kinds = side => map.sites.filter(site => site.owner === side).map(site => site.kind).sort().join();
     return kinds('friendly') === kinds('enemy') && kinds('friendly').includes('factory');
   }

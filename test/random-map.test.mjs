@@ -6,6 +6,8 @@ import generator from '../public/map-generator.js';
 
 const {generateMap, validateGeneratedMap} = generator;
 const roundTrip = state => BattleMap.fromCrossingSnapshot(JSON.parse(JSON.stringify(state)));
+const key = ({x, y}) => `${x},${y}`;
+const adjacent = ({x, y}) => [{x: x + 1, y}, {x: x - 1, y}, {x, y: y + 1}, {x, y: y - 1}];
 
 test('ランダムマップは同じ種なら同じ形になり、左右対称で両軍の施設がそろう', () => {
   const layouts = new Set();
@@ -13,7 +15,7 @@ test('ランダムマップは同じ種なら同じ形になり、左右対称�
     const map = generateMap(seed);
     assert.deepEqual(generateMap(seed), map);
     assert.equal(validateGeneratedMap(map), true);
-    assert.deepEqual([map.width, map.height], [40, 26]);
+    assert.deepEqual([map.width, map.height, map.version], [44, 30, 6]);
     for (const row of map.terrain) assert.equal([...row].reverse().join(''), row);
     const {friendly, enemy} = map.headquarters;
     assert.deepEqual([enemy.x, enemy.y], [map.width - 1 - friendly.x, friendly.y]);
@@ -89,6 +91,58 @@ test('中央の陸路と沿岸の争点があり、双方の港から哨戒艇�
   assert.equal(coasts.size, 2);
 });
 
+test('離島は本土から歩けず、両軍の港から輸送艦で渡れば都市と補給所に歩ける', () => {
+  for (let seed = 1; seed <= 24; seed++) {
+    const game = BattleMap.newMatch('coastal', seed);
+    const reach = (type, start) => {
+      const reached = new Map([[key(start), start]]);
+      for (const position of reached.values()) {
+        for (const next of adjacent(position)) {
+          if (next.x >= 0 && next.x < game.width && next.y >= 0 && next.y < game.height
+            && !reached.has(key(next)) && Number.isFinite(game.movementCost(type, next.x, next.y))) reached.set(key(next), next);
+        }
+      }
+      return reached;
+    };
+    const infantry = game.unitTypes.find(type => type.id === 'infantry');
+    const landingCraft = game.unitTypes.find(type => type.id === 'landingcraft');
+    const sites = game.sites.filter(site => site.island);
+    assert.equal(sites.length, 4);
+    for (const side of ['friendly', 'enemy']) {
+      const homePort = game.sites.find(site => site.kind === 'port' && site.owner === side);
+      const bySea = reach(landingCraft, homePort);
+      const mainland = reach(infantry, game.headquarters[side]);
+      const island = sites.filter(site => (site.x < game.width / 2) === (side === 'friendly'));
+      assert.deepEqual(island.map(site => site.kind).sort(), ['city', 'depot']);
+      const onIsland = reach(infantry, island[0]);
+      assert.ok(island.every(site => onIsland.has(key(site)) && !mainland.has(key(site)) && site.owner === 'neutral'));
+      assert.ok([...onIsland.values()].some(land => adjacent(land).some(water =>
+        bySea.has(key(water)) && game.terrainAt(water.x, water.y).water)), `${side}の港から上陸可能（seed ${seed}）`);
+    }
+  }
+});
+
+test('離島マップの保存は島の施設と海からの到達性を要求する', () => {
+  const map = generateMap(25);
+  const missingIsland = {...map, sites: map.sites.filter(site => !site.island || site.kind !== 'city')};
+  assert.equal(validateGeneratedMap(missingIsland), false);
+  const mislabeled = {...map, sites: map.sites.map(site => site.island ? {...site, island: false} : site)};
+  assert.equal(validateGeneratedMap(mislabeled), false);
+
+  const site = map.sites.find(site => site.island);
+  const island = new Map([[key(site), site]]);
+  const coast = new Set();
+  for (const tile of island.values()) {
+    for (const next of adjacent(tile)) {
+      const id = map.terrain[next.y]?.[next.x];
+      if (id === 'o' || id === 'h') coast.add(key(next));
+      else if (id && !island.has(key(next)) && !['e', 'r'].includes(id)) island.set(key(next), next);
+    }
+  }
+  const terrain = map.terrain.map((row, y) => [...row].map((id, x) => coast.has(key({x, y})) ? 'e' : id).join(''));
+  assert.equal(validateGeneratedMap({...map, terrain}), false);
+});
+
 test('哨戒艇は洋上油田の占領を続けられ、保存と再開後も占領・収入に反映される', () => {
   const game = BattleMap.newMatch('coastal', 31);
   const port = game.sites.find(site => site.kind === 'port' && site.owner === 'friendly');
@@ -145,6 +199,7 @@ test('ランダムマップの対戦は部隊なしの状態でも保存から�
   const game = BattleMap.newMatch('coastal', 4242);
   const empty = game.crossingSnapshot();
   assert.equal(empty.activeUnit, -1);
+  assert.equal(empty.map.sites.filter(site => site.island).length, 4);
   const resumed = roundTrip(empty);
   assert.ok(resumed);
   assert.deepEqual(resumed.terrain, game.terrain);

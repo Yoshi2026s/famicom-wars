@@ -67,7 +67,7 @@ const coveredHit = (full, cover, armor = 0) => {
 const plating = Object.freeze({
   infantry: 0, antitank: 0, mortar: 0,
   scout: 1, support: 1, artillery: 1, rocket: 1, samlauncher: 1, antiair: 1, drone: 1, helicopter: 1, patrol: 1,
-  tank: 2, striker: 2, destroyer: 2, submarine: 2,
+  apc: 1, transportheli: 1, tank: 2, striker: 2, destroyer: 2, submarine: 2, landingcraft: 2,
   heavytank: 3, fighter: 3, bomber: 3, cruiser: 3, battleship: 3,
 });
 const caliber = Object.freeze({
@@ -120,6 +120,10 @@ function jitter(...parts) {
 const land = 'land';
 const air = 'air';
 const sea = 'sea';
+const transportType = (id, name, domain, movement, cost, capacity, vehicles, trait) => ({
+  id, name, domain, movement, cost, minRange: 0, maxRange: 0, firepower: 0,
+  targets: Object.freeze([]), transport: Object.freeze({capacity, vehicles}), trait,
+});
 const coastalTypes = new Map([
   {...infantry, movement: 3, firepower: 3, targets: [land, sea], foot: true, captures: true, trait: '施設を占領できる。安価で山も越えられる'},
   {id: 'antitank', name: '対戦車兵', movement: 3, minRange: 1, maxRange: 1, cost: 2500, firepower: 3, targets: [land, sea], foot: true, captures: true,
@@ -136,14 +140,17 @@ const coastalTypes = new Map([
   {id: 'samlauncher', name: '対空ミサイル車', movement: 4, minRange: 3, maxRange: 5, cost: 7000, firepower: 4, targets: [air], bonus: {air: 3}, stationary: true,
     trait: '射程3〜5の対空ミサイル。航空部隊専用で威力が高く、移動したターンは攻撃できない'},
   {id: 'antiair', name: '対空車', movement: 4, minRange: 1, maxRange: 2, cost: 4500, firepower: 3, targets: [land, air], bonus: {air: 3}, trait: '航空部隊への攻撃力が高い'},
+  transportType('apc', '輸送装甲車', land, 6, 2500, 1, false, '歩兵系1部隊を道路や平地で輸送する。攻撃不可'),
   {id: 'drone', name: '無人攻撃機', domain: air, movement: 6, minRange: 1, maxRange: 1, cost: 3000, firepower: 3, targets: [land, sea],
     bonus: {infantry: 1, antitank: 1}, trait: '安価な航空部隊。歩兵に強い'},
   {id: 'helicopter', name: '攻撃ヘリ', domain: air, movement: 5, minRange: 1, maxRange: 1, cost: 5500, firepower: 4, targets: [land, sea, air], bonus: {air: -2, tank: 1}, trait: '地形を越える。戦車に強く、空戦は苦手'},
+  transportType('transportheli', '輸送ヘリ', air, 7, 5000, 1, false, '歩兵系1部隊を山や海を越えて輸送する。攻撃不可'),
   {id: 'fighter', name: '戦闘機', domain: air, movement: 7, minRange: 1, maxRange: 2, cost: 7500, firepower: 6, targets: [air], trait: '航空部隊専用。広い範囲を迎撃できる'},
   {id: 'striker', name: '攻撃機', domain: air, movement: 7, minRange: 1, maxRange: 1, cost: 7000, firepower: 5, targets: [land, sea],
     bonus: {tank: 1, heavytank: 1, artillery: 1, rocket: 1, samlauncher: 1}, trait: '足の速い対地攻撃機。車両に強く、空戦はできない'},
   {id: 'bomber', name: '爆撃機', domain: air, movement: 6, minRange: 1, maxRange: 1, cost: 9500, firepower: 7, targets: [land, sea], trait: '地上・艦船に大ダメージ。空戦はできない'},
   {id: 'patrol', name: '哨戒艇', domain: sea, movement: 6, minRange: 1, maxRange: 1, cost: 4000, firepower: 3, targets: [land, sea], bonus: {sea: 1}, antisub: true, trait: '洋上油田を占領できる小型艦。潜水艦も攻撃できる'},
+  transportType('landingcraft', '輸送艦', sea, 5, 5500, 2, true, '歩兵系2部隊、または地上車両1部隊を海から上陸させる。攻撃不可'),
   {id: 'destroyer', name: '駆逐艦', domain: sea, movement: 5, minRange: 1, maxRange: 2, cost: 6500, firepower: 4, targets: [land, sea, air], bonus: {air: 1, patrol: 1, submarine: 2}, antisub: true, trait: '射程1〜2。航空部隊も攻撃でき、潜水艦に強い'},
   {id: 'submarine', name: '潜水艦', domain: sea, movement: 5, minRange: 1, maxRange: 1, cost: 8000, firepower: 6, targets: [sea], submerged: true, antisub: true,
     bonus: {battleship: 2}, trait: '艦船だけを魚雷で攻撃。哨戒艇・駆逐艦・巡洋艦・潜水艦にしか攻撃されない'},
@@ -155,6 +162,14 @@ const facilityNames = {headquarters: '本拠地', city: '都市', factory: '工�
   platform: '洋上油田', depot: '補給所', fortress: '要塞', hospital: '野戦病院'};
 const fleetLimit = 24;
 const directions = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+
+const deployed = unit => Boolean(unit?.hp && !unit.carrier);
+
+function cargoSpace(type, passengerType) {
+  if (!type.transport || passengerType.domain !== land || passengerType.transport) return 0;
+  if (passengerType.foot) return 1;
+  return type.transport.vehicles ? 2 : 0;
+}
 
 function distanceBetween(from, to) {
   return Math.abs(from.x - to.x) + Math.abs(from.y - to.y);
@@ -259,7 +274,9 @@ class BattleMap {
     const saveUnits = units => units.map(unit => {
       const {type, hp, readyTurn, attacked} = unit;
       const {x, y, moved} = unit === staged?.unit ? {...staged, moved: false} : unit;
-      return {type: type.id, x, y, hp, readyTurn, moved, attacked};
+      const entry = {type: type.id, x, y, hp, readyTurn, moved, attacked};
+      if (unit.carrier) entry.carriedBy = units.indexOf(unit.carrier);
+      return entry;
     });
     const phase = this.enemyTurn;
     const snapshot = {
@@ -309,6 +326,20 @@ class BattleMap {
         counts.set(type, number);
         roster.push({...deploy(type, unit.x, unit.y, unit.hp, number, unit.readyTurn), moved: unit.moved, attacked: unit.attacked});
       }
+      const usedSpace = new Map();
+      for (const [index, {carriedBy}] of units.entries()) {
+        if (carriedBy === undefined) continue;
+        if (!integerBetween(carriedBy, 0, roster.length - 1) || carriedBy === index
+          || units[carriedBy].carriedBy !== undefined) return null;
+        const passenger = roster[index];
+        const carrier = roster[carriedBy];
+        const space = cargoSpace(carrier.type, passenger.type);
+        const total = (usedSpace.get(carrier) ?? 0) + space;
+        if (!space || !passenger.hp || !carrier.hp || passenger.readyTurn > turn || carrier.readyTurn > turn
+          || total > carrier.type.transport.capacity) return null;
+        usedSpace.set(carrier, total);
+        passenger.carrier = carrier;
+      }
       return roster;
     };
     const friendlyUnits = restoreUnits(saved.friendlyUnits);
@@ -317,11 +348,11 @@ class BattleMap {
     const emptyStart = Boolean(game.scenario?.map);
     if (!friendlyUnits || !enemyUnits || (!emptyStart && !enemyUnits.length)
       || !(integerBetween(activeUnit, 0, friendlyUnits.length - 1) || (emptyStart && !friendlyUnits.length && activeUnit === -1))
-      || (nextEnemy !== null && !integerBetween(nextEnemy, 0, enemyUnits.length))
+      || friendlyUnits[activeUnit]?.carrier || (nextEnemy !== null && !integerBetween(nextEnemy, 0, enemyUnits.length))
       || (capturedBy !== null && !isSide(capturedBy)) || typeof selected !== 'boolean'
       || !funds || !integerBetween(funds.friendly, 0, Number.MAX_SAFE_INTEGER)
       || !integerBetween(funds.enemy, 0, Number.MAX_SAFE_INTEGER)) return null;
-    const liveSpots = [...friendlyUnits, ...enemyUnits].filter(unit => unit.hp).map(unit => `${unit.x},${unit.y}`);
+    const liveSpots = [...friendlyUnits, ...enemyUnits].filter(deployed).map(unit => `${unit.x},${unit.y}`);
     if (new Set(liveSpots).size !== liveSpots.length) return null;
 
     const names = new Set([...friendlyUnits, ...enemyUnits].map(unit => unit.name));
@@ -335,6 +366,8 @@ class BattleMap {
       || !validEntries(enemyActions, entry => names.has(entry.enemy) && (!entry.friendly || names.has(entry.friendly))
         && validPosition(entry.from) && validPosition(entry.to)
         && (entry.facility === undefined || isFacility(entry.facility))
+        && (entry.transport === undefined || (['board', 'unload'].includes(entry.transport?.kind)
+          && names.has(entry.transport.unit)))
         && [entry.captured, entry.cityCaptured, entry.factoryCaptured].every(flag => typeof flag === 'boolean'))
       || !validEntries(enemyProductions, entry => validProduction(entry) && game.productionSiteAt(entry.x, entry.y))
       || (friendlyCapture !== null && !(validPosition(friendlyCapture) && names.has(friendlyCapture.unit)
@@ -385,7 +418,7 @@ class BattleMap {
   set playerHP(hp) { this.activeUnit.hp = hp; }
   get playerUnit() { return this.activeUnit.type; }
   get enemy() {
-    const unit = this.enemyUnits.find(unit => unit.hp > 0);
+    const unit = this.enemyUnits.find(deployed);
     return unit ? {x: unit.x, y: unit.y} : null;
   }
 
@@ -515,7 +548,7 @@ class BattleMap {
     const capture = site?.capture;
     if (!capture) return null;
     const units = capture.side === 'friendly' ? this.friendlyUnits : this.enemyUnits;
-    const holder = units.find(unit => unit.name === capture.unit && unit.hp > 0 && unit.x === site.x && unit.y === site.y);
+    const holder = units.find(unit => unit.name === capture.unit && deployed(unit) && unit.x === site.x && unit.y === site.y);
     return holder && this.canCaptureSite(holder.type, site, capture.side) ? capture : null;
   }
 
@@ -528,7 +561,7 @@ class BattleMap {
   #advanceCapture(unit, side) {
     this.#clearStaleCaptures();
     const site = this.facilityAt(unit.x, unit.y);
-    if (!unit.hp || !this.canCaptureSite(unit.type, site, side)) return null;
+    if (!deployed(unit) || !this.canCaptureSite(unit.type, site, side)) return null;
     const current = site.capture?.side === side && site.capture.unit === unit.name ? site.capture.points : capturePoints;
     const points = Math.max(0, current - unit.hp);
     if (points > 0) {
@@ -543,7 +576,7 @@ class BattleMap {
 
   get canCaptureHere() {
     const unit = this.activeUnit;
-    if (!this.scenario || this.enemyTurn || this.result || !unit.hp
+    if (!this.scenario || this.enemyTurn || this.result || !deployed(unit)
       || unit.readyTurn > this.turn || unit.moved || unit.attacked) return false;
     const site = this.facilityAt(unit.x, unit.y);
     return this.canCaptureSite(unit.type, site);
@@ -575,11 +608,76 @@ class BattleMap {
   }
 
   enemyAt(x, y) {
-    return this.enemyUnits.find(unit => unit.hp > 0 && unit.x === x && unit.y === y);
+    return this.enemyUnits.find(unit => deployed(unit) && unit.x === x && unit.y === y);
   }
 
   friendlyAt(x, y) {
-    return this.friendlyUnits.find(unit => unit.hp > 0 && unit.x === x && unit.y === y);
+    return this.friendlyUnits.find(unit => deployed(unit) && unit.x === x && unit.y === y);
+  }
+
+  cargoOf(carrier) {
+    if (!carrier?.type.transport) return [];
+    const units = this.friendlyUnits.includes(carrier) ? this.friendlyUnits : this.enemyUnits;
+    return units.filter(unit => unit.hp > 0 && unit.carrier === carrier);
+  }
+
+  #canBoard(passenger, carrier) {
+    if (!deployed(passenger) || !deployed(carrier) || passenger.moved || passenger.attacked || carrier.attacked
+      || passenger.readyTurn > this.turn || carrier.readyTurn > this.turn || distanceBetween(passenger, carrier) !== 1) return false;
+    return this.#hasCargoSpace(carrier, passenger);
+  }
+
+  #hasCargoSpace(carrier, passenger) {
+    const space = cargoSpace(carrier.type, passenger.type);
+    if (!space) return false;
+    const carried = this.cargoOf(carrier).reduce((total, unit) => total + cargoSpace(carrier.type, unit.type), 0);
+    return space + carried <= carrier.type.transport.capacity;
+  }
+
+  #landingTiles(carrier, passenger, from = carrier, occupied = this.#occupiedExcept(carrier)) {
+    return directions.map(([dx, dy]) => ({x: from.x + dx, y: from.y + dy}))
+      .filter(({x, y}) => x >= 0 && y >= 0 && x < this.width && y < this.height
+        && Number.isFinite(this.movementCost(passenger.type, x, y))
+        && !occupied.some(unit => unit.x === x && unit.y === y));
+  }
+
+  boardingOptions(passenger) {
+    if (this.result || this.enemyTurn || this.#staged || !this.friendlyUnits.includes(passenger)) return [];
+    return this.friendlyUnits.filter(carrier => this.#canBoard(passenger, carrier));
+  }
+
+  unloadingTargets(carrier, passenger) {
+    if (this.result || this.enemyTurn || this.#staged || !this.friendlyUnits.includes(carrier)
+      || !deployed(carrier) || carrier.attacked || carrier.readyTurn > this.turn
+      || !this.cargoOf(carrier).includes(passenger)) return [];
+    return this.#landingTiles(carrier, passenger);
+  }
+
+  #board(passenger, carrier) {
+    Object.assign(passenger, {carrier, moved: true, attacked: true});
+    this.#clearStaleCaptures();
+  }
+
+  boardUnit(passenger, carrier) {
+    if (!this.boardingOptions(passenger).includes(carrier)) return false;
+    this.#board(passenger, carrier);
+    this.activeUnit = carrier;
+    this.selected = false;
+    return true;
+  }
+
+  #unload(carrier, passenger, x, y) {
+    delete passenger.carrier;
+    Object.assign(passenger, {x, y, moved: true, attacked: true});
+    Object.assign(carrier, {moved: true, attacked: true});
+  }
+
+  unloadUnit(carrier, passenger, x, y) {
+    if (!this.unloadingTargets(carrier, passenger).some(tile => tile.x === x && tile.y === y)) return false;
+    this.#unload(carrier, passenger, x, y);
+    this.activeUnit = carrier;
+    this.selected = false;
+    return true;
   }
 
   terrainAt(x, y) {
@@ -616,9 +714,9 @@ class BattleMap {
   }
 
   canUnitAttack(unit, enemy) {
-    return !this.enemyTurn && !this.result && unit.hp > 0 && unit.readyTurn <= this.turn && !unit.attacked && (enemy
-      ? this.enemyUnits.includes(enemy) && enemy.hp > 0 && this.#canStrike(unit, enemy)
-      : this.enemyUnits.some(target => target.hp > 0 && this.#canStrike(unit, target)));
+    return !this.enemyTurn && !this.result && deployed(unit) && unit.readyTurn <= this.turn && !unit.attacked && (enemy
+      ? this.enemyUnits.includes(enemy) && deployed(enemy) && this.#canStrike(unit, enemy)
+      : this.enemyUnits.some(target => deployed(target) && this.#canStrike(unit, target)));
   }
 
   previewAttack(enemy) {
@@ -627,7 +725,7 @@ class BattleMap {
   }
 
   get canMove() {
-    return !this.enemyTurn && !this.result && this.playerHP > 0 && this.activeUnit.readyTurn <= this.turn && !this.moved && !this.attacked;
+    return !this.enemyTurn && !this.result && deployed(this.activeUnit) && this.activeUnit.readyTurn <= this.turn && !this.moved && !this.attacked;
   }
 
   canMoveTo(x, y) {
@@ -646,7 +744,7 @@ class BattleMap {
   }
 
   #occupiedExcept(actor) {
-    return [...this.friendlyUnits, ...this.enemyUnits].filter(unit => unit.hp > 0 && unit !== actor);
+    return [...this.friendlyUnits, ...this.enemyUnits].filter(unit => deployed(unit) && unit !== actor);
   }
 
   #routes(from, blocked, budget, stepLimit = budget, passable = []) {
@@ -656,6 +754,7 @@ class BattleMap {
     const routes = new Map([[`${from.x},${from.y}`, start]]);
     const queue = [start];
     for (const route of queue) {
+      if (routes.get(`${route.x},${route.y}`) !== route) continue;
       for (const [dx, dy] of directions) {
         const x = route.x + dx;
         const y = route.y + dy;
@@ -760,7 +859,7 @@ class BattleMap {
   }
 
   #startNextTurn() {
-    for (const unit of this.friendlyUnits) {
+    for (const unit of [...this.friendlyUnits, ...this.enemyUnits]) {
       unit.moved = false;
       unit.attacked = false;
     }
@@ -770,7 +869,7 @@ class BattleMap {
     for (const [side, units] of [['friendly', this.friendlyUnits], ['enemy', this.enemyUnits]]) {
       this.funds[side] += this.incomeFor(side);
       for (const unit of units) {
-        if (!unit.hp || unit.hp >= this.maxHP) continue;
+        if (!deployed(unit) || unit.hp >= this.maxHP) continue;
         const facility = this.facilityAt(unit.x, unit.y);
         if (!this.#canRecover(unit, side, facility)) continue;
         // Repairs are paid for; with too little money only the affordable HP is restored.
@@ -846,7 +945,7 @@ class BattleMap {
     const acted = new Set(this.enemyActions.map(action => action.enemy));
     return this.#enemyOrder().findIndex((unitIndex, index) => {
       const unit = this.enemyUnits[unitIndex];
-      return index >= after && unit.hp > 0 && unit.readyTurn <= this.turn && !acted.has(unit.name);
+      return index >= after && deployed(unit) && !unit.attacked && unit.readyTurn <= this.turn && !acted.has(unit.name);
     });
   }
 
@@ -854,12 +953,20 @@ class BattleMap {
     const phase = this.enemyTurn;
     if (!action || phase?.action !== action) return [];
     phase.action = null;
-    const {enemy, friendly, from, to} = action;
+    const {enemy, friendly, from, to, transport} = action;
     Object.assign(enemy, to);
-    let captured;
+    let captured = false;
     let facility;
     let step = null;
-    if (this.scenario) {
+    let transportRecord;
+    if (transport?.kind === 'board' && this.#canBoard(enemy, transport.carrier)) {
+      this.#board(enemy, transport.carrier);
+      transportRecord = {kind: 'board', unit: transport.carrier.name};
+    } else if (transport?.kind === 'unload' && this.cargoOf(enemy).includes(transport.passenger)
+      && this.#landingTiles(enemy, transport.passenger).some(tile => distanceBetween(tile, transport.landing) === 0)) {
+      this.#unload(enemy, transport.passenger, transport.landing.x, transport.landing.y);
+      transportRecord = {kind: 'unload', unit: transport.passenger.name};
+    } else if (this.scenario) {
       step = this.#advanceCapture(enemy, 'enemy');
       captured = Boolean(step?.completed && step.site.kind === 'headquarters');
       facility = step?.completed && !captured ? step.site.kind : null;
@@ -873,6 +980,7 @@ class BattleMap {
     const record = {enemy: enemy.name, friendly: friendly?.name, from, to, captured,
       cityCaptured: facility === 'city', factoryCaptured: facility === 'factory'};
     if (this.scenario && facility) record.facility = facility;
+    if (transportRecord) record.transport = transportRecord;
     if (step && !step.completed) Object.assign(record, {capturing: step.site.kind, points: step.points});
     this.enemyActions.push(record);
     return strikes;
@@ -903,7 +1011,7 @@ class BattleMap {
     const units = this.enemyUnits.filter(unit => unit.hp);
     if (units.length >= fleetLimit) return null;
     // Before the player has fielded anything, plan against the player's headquarters.
-    const living = this.friendlyUnits.filter(unit => unit.hp);
+    const living = this.friendlyUnits.filter(deployed);
     const foes = living.length ? living : [{...this.headquarters.friendly, type: {domain: land}}];
     const numbers = id => units.filter(unit => unit.type.id === id).length;
     const opposing = domain => foes.filter(unit => unit.type.domain === domain).length;
@@ -916,6 +1024,19 @@ class BattleMap {
     for (const factory of this.productionSites) {
       if (factory.owner !== 'enemy' || this.#factoryStatus(factory) !== 'ready') continue;
       for (const type of this.productionChoices(factory)) {
+        if (type.transport) {
+          if (numbers(type.id) || type.cost > this.funds.enemy) continue;
+          const passengers = units.filter(unit => deployed(unit) && canCapture(unit.type) && cargoSpace(type, unit.type)
+            && distanceBetween(unit, factory) <= type.movement + 3);
+          const goal = this.#transportGoals(type, factory)[0];
+          if (!passengers.length || !goal || (!goal.island && distanceBetween(factory, goal) <= 8)) continue;
+          const score = (goal.island ? 32 : 21) - distanceBetween(factory, goal) / type.movement;
+          if (score > bestScore) {
+            bestScore = score;
+            best = {factory, type};
+          }
+          continue;
+        }
         const reachable = foes.filter(foe => type.targets.includes(foe.type.domain)
           && (type.domain !== sea || coastDistance.get(foe) <= type.maxRange));
         const claims = type.id === 'patrol' ? offshore : [];
@@ -928,7 +1049,8 @@ class BattleMap {
         if (['antiair', 'samlauncher', 'fighter', 'destroyer', 'cruiser'].includes(type.id)) score += Math.min(8, opposing(air) * 3);
         if (type.id === 'fighter' && opposing(air) === 1) score -= 4;
         // Air-only interceptors are wasted beyond one per aircraft the player fields.
-        if (type.targets.every(domain => domain === air) && units.filter(unit => unit.type.targets.every(domain => domain === air)).length >= opposing(air)) continue;
+        if (type.targets.every(domain => domain === air)
+          && units.filter(unit => !unit.type.transport && unit.type.targets.every(domain => domain === air)).length >= opposing(air)) continue;
         if (type.domain === sea && opposing(sea)) score += 3;
         if (claims.length) score += 12;
         const nearest = Math.min(...[...reachable, ...claims].map(goal => distanceBetween(factory, goal)));
@@ -971,8 +1093,8 @@ class BattleMap {
   }
 
   #restoreActiveUnit() {
-    if (!this.activeUnit.hp) {
-      this.activeUnit = this.friendlyUnits.find(unit => unit.hp > 0) ?? this.activeUnit;
+    if (!deployed(this.activeUnit)) {
+      this.activeUnit = this.friendlyUnits.find(deployed) ?? this.activeUnit;
     }
   }
 
@@ -984,6 +1106,17 @@ class BattleMap {
     const counterTarget = defender === 'player' ? enemy : friendly;
     if (friendly.hp > 0 && enemy.hp > 0 && this.#canStrike(counterUnit, counterTarget, counterUnit, false, true)) {
       strikes.push(this.#strike(defender, friendly, enemy, random));
+    }
+    if (random) {
+      for (const carrier of [friendly, enemy]) {
+        if (carrier.hp) continue;
+        const cargo = this.cargoOf(carrier);
+        for (const passenger of cargo) {
+          delete passenger.carrier;
+          passenger.hp = 0;
+        }
+        if (cargo.length) strikes.at(-1).lostCargo = cargo.map(unit => unit.name);
+      }
     }
     return strikes;
   }
@@ -1041,7 +1174,7 @@ class BattleMap {
   #planCoastalAction(enemy) {
     const from = {x: enemy.x, y: enemy.y};
     const {type} = enemy;
-    const living = this.friendlyUnits.filter(unit => unit.hp > 0);
+    const living = this.friendlyUnits.filter(deployed);
     const others = this.#occupiedExcept(enemy);
     const allies = others.filter(unit => this.enemyUnits.includes(unit));
     const routes = this.#routes(enemy, others.filter(unit => !allies.includes(unit)), Infinity, type.movement, allies);
@@ -1126,11 +1259,124 @@ class BattleMap {
     return choice;
   }
 
+  #transportGoals(type, origin) {
+    const island = type.domain !== land;
+    return this.cities.filter(site => Boolean(site.island) === island && site.owner !== 'enemy')
+      .sort((a, b) => distanceBetween(origin, a) - distanceBetween(origin, b));
+  }
+
+  #deploymentRoutes(unit, budget, others = this.#occupiedExcept(unit)) {
+    const allies = others.filter(other => this.enemyUnits.includes(other));
+    const foes = others.filter(other => !allies.includes(other));
+    return this.#routes(unit, foes, budget, unit.type.movement, allies);
+  }
+
+  #shorePickupRoute(passenger) {
+    const ships = this.enemyUnits.filter(unit => deployed(unit) && unit.type.id === 'landingcraft'
+      && unit.readyTurn <= this.turn && !unit.attacked && !this.cargoOf(unit).length
+      && distanceBetween(passenger, unit) <= passenger.type.movement * 2 + 1
+      && this.#transportGoals(unit.type, unit).length);
+    if (!ships.length) return null;
+    const routes = this.#deploymentRoutes(passenger, passenger.type.movement * 2);
+    let best;
+    for (const ship of ships) {
+      for (const [dx, dy] of directions) {
+        const route = routes.get(`${ship.x + dx},${ship.y + dy}`);
+        if (route && route.cost < (best?.cost ?? Infinity)) best = route;
+      }
+    }
+    while (best && (best.cost > passenger.type.movement || !routes.has(`${best.x},${best.y}`))) best = best.previous;
+    return best?.cost ? best : null;
+  }
+
+  #planTransport(carrier) {
+    const {type, x, y} = carrier;
+    const from = {x, y};
+    const others = this.#occupiedExcept(carrier);
+    const allies = others.filter(unit => this.enemyUnits.includes(unit));
+    const routes = this.#deploymentRoutes(carrier, Infinity, others);
+    const goals = this.#transportGoals(type, from);
+    const action = (route, transport) => ({
+      enemy: carrier, from, to: {x: route.x, y: route.y}, path: routeSteps(route), friendly: null, transport,
+    });
+    const getRoute = (x, y) => routes.get(`${x},${y}`);
+    const localStop = route => {
+      while (route && (route.cost > type.movement || !getRoute(route.x, route.y))) route = route.previous;
+      return route ?? from;
+    };
+    const cargo = this.cargoOf(carrier);
+    if (!cargo.length) {
+      let pickup;
+      if (goals.length) for (const passenger of allies) {
+        if (!canCapture(passenger.type) || !cargoSpace(type, passenger.type) || passenger.attacked
+          || passenger.readyTurn > this.turn || (type.domain === land
+            && distanceBetween(passenger, goals[0]) <= passenger.type.movement + 3)) continue;
+        for (const [dx, dy] of directions) {
+          const route = getRoute(passenger.x + dx, passenger.y + dy);
+          if (route && route.cost < (pickup?.cost ?? Infinity)) pickup = route;
+        }
+      }
+      if (pickup) return action(localStop(pickup));
+      // Clear the production tile when no passenger is in a position to meet the carrier.
+      const bounds = goals.length && type.domain === sea;
+      const fallback = this.domainAtSite(this.facilityAt(x, y) ?? {})
+        && [...routes.values()].find(route => route.cost > 0 && route.cost <= (bounds ? 2 : 1)
+          && !this.facilityAt(route.x, route.y) && (!bounds || directions.some(([dx, dy]) => {
+            const x = route.x + dx, y = route.y + dy;
+            return x >= 0 && y >= 0 && x < this.width && y < this.height && !this.terrainAt(x, y).water;
+          })));
+      return action(fallback || from);
+    }
+
+    let best;
+    for (const passenger of cargo) {
+      for (const goal of goals) {
+        const landRoutes = this.#routes({...goal, type: passenger.type}, [], 4);
+        for (const landing of landRoutes.values()) {
+          if (others.some(unit => distanceBetween(unit, landing) === 0)) continue;
+          for (const [dx, dy] of directions) {
+            const route = getRoute(landing.x + dx, landing.y + dy);
+            if (!route) continue;
+            const score = route.cost + landing.cost * 1.5;
+            if (score < (best?.score ?? Infinity)) best = {route, passenger, landing, score};
+          }
+        }
+      }
+    }
+    if (best) {
+      const stop = localStop(best.route);
+      const {passenger, landing} = best;
+      return action(stop, stop === best.route ? {kind: 'unload', passenger, landing} : undefined);
+    }
+    // If objectives have been taken or a route is blocked, get the cargo back onto land.
+    for (const passenger of cargo) {
+      for (const route of routes.values()) {
+        if (route.cost > type.movement) continue;
+        const [landing] = this.#landingTiles(carrier, passenger, route, others);
+        if (landing) return action(route, {kind: 'unload', passenger, landing});
+      }
+    }
+    return action(from);
+  }
+
   planEnemyAction(enemy) {
-    if (this.scenario) return this.#planCoastalAction(enemy);
+    if (this.scenario) {
+      if (enemy.type.transport) return this.#planTransport(enemy);
+      const action = this.#planCoastalAction(enemy);
+      if (!canCapture(enemy.type) || action.friendly
+        || this.canCaptureSite(enemy.type, this.facilityAt(action.to.x, action.to.y), 'enemy')) return action;
+      const carrier = this.enemyUnits.find(unit => {
+        if (!this.#canBoard(enemy, unit)) return false;
+        const goal = this.#transportGoals(unit.type, unit)[0];
+        return goal && (goal.island || distanceBetween(enemy, goal) > enemy.type.movement + 3);
+      });
+      if (carrier) return {...action, to: action.from, path: [], transport: {kind: 'board', carrier}};
+      const pickup = this.#shorePickupRoute(enemy);
+      return pickup ? {...action, to: {x: pickup.x, y: pickup.y}, path: routeSteps(pickup)} : action;
+    }
     const from = {x: enemy.x, y: enemy.y};
     const {type} = enemy;
-    const living = this.friendlyUnits.filter(unit => unit.hp > 0);
+    const living = this.friendlyUnits.filter(deployed);
     const routes = this.#routes(enemy, this.#occupiedExcept(enemy), Infinity, type.movement);
     const targetAt = position => living.find(unit => inRange(type, position, unit));
     const home = this.headquarters.friendly;
@@ -1185,12 +1431,12 @@ BattleMap.prototype.damageEstimate = function (attackerType, defenderType, {hp =
 // Where a unit could move and strike on its next action, ignoring whether it has acted.
 BattleMap.prototype.unitReach = function (unit) {
   const own = this.enemyUnits.includes(unit) ? this.enemyUnits : this.friendlyUnits;
-  const others = [...this.friendlyUnits, ...this.enemyUnits].filter(other => other.hp > 0 && other !== unit);
+  const others = [...this.friendlyUnits, ...this.enemyUnits].filter(other => deployed(other) && other !== unit);
   const foes = others.filter(other => !own.includes(other));
   const allies = others.filter(other => own.includes(other));
   const move = new Map();
   const attack = new Set();
-  if (!unit?.hp) return {move, attack};
+  if (!deployed(unit)) return {move, attack};
   const {type} = unit;
   const width = this.width, height = this.height;
   const start = {x: unit.x, y: unit.y, cost: 0};
@@ -1216,7 +1462,7 @@ BattleMap.prototype.unitReach = function (unit) {
     if (cost > 0 && !taken) move.set(key, cost);
     if (cost === 0 || !taken) stops.push({x, y});
   }
-  const origins = type.stationary ? [{x: unit.x, y: unit.y}] : stops;
+  const origins = type.transport ? [] : type.stationary ? [{x: unit.x, y: unit.y}] : stops;
   for (const from of origins) {
     for (let dy = -type.maxRange; dy <= type.maxRange; dy++) {
       for (let dx = -type.maxRange; dx <= type.maxRange; dx++) {
@@ -1233,12 +1479,13 @@ BattleMap.prototype.unitReach = function (unit) {
 function validSavedMap(map) {
   const ids = new Set(Object.keys(terrainTypes));
   const position = (spot, map) => spot && integerBetween(spot.x, 0, map.width - 1) && integerBetween(spot.y, 0, map.height - 1);
-  return Boolean(map && integerBetween(map.width, 4, 40) && integerBetween(map.height, 4, 40)
+  return Boolean(map && integerBetween(map.width, 4, 48) && integerBetween(map.height, 4, 40)
     && Number.isSafeInteger(map.seed) && Array.isArray(map.terrain) && map.terrain.length === map.height
     && map.terrain.every(row => typeof row === 'string' && row.length === map.width && [...row].every(id => ids.has(id)))
     && map.headquarters && position(map.headquarters.friendly, map) && position(map.headquarters.enemy, map)
     && validEntries(map.sites, site => Object.hasOwn(facilityNames, site.kind) && site.kind !== 'headquarters'
-      && ['friendly', 'enemy', 'neutral'].includes(site.owner) && position(site, map))
+      && ['friendly', 'enemy', 'neutral'].includes(site.owner) && position(site, map)
+      && (site.island === undefined || (map.version === mapGenerator.mapVersion && site.island === true)))
     && mapGenerator.validateGeneratedMap(map));
 }
 
@@ -1247,7 +1494,7 @@ function generatedScenario(map) {
   const copy = {
     version: map.version, seed: map.seed, width: map.width, height: map.height, terrain: map.terrain.slice(),
     headquarters: {friendly: {...map.headquarters.friendly}, enemy: {...map.headquarters.enemy}},
-    sites: map.sites.map(({kind, x, y, owner}) => ({kind, x, y, owner})),
+    sites: map.sites.map(({kind, x, y, owner, island}) => island ? {kind, x, y, owner, island} : {kind, x, y, owner}),
   };
   return {
     id: fieldScenario.id, name: fieldScenario.name, map: copy, terrain: copy.terrain,

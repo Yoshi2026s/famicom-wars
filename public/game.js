@@ -70,6 +70,12 @@ const actionSummary = document.getElementById('action-summary');
 const actionDetail = document.getElementById('action-detail');
 const actionUnitInfo = document.getElementById('action-unit-info');
 const actionConfirm = document.getElementById('action-confirm');
+const transportControls = document.getElementById('transport-controls');
+const transportStatus = document.getElementById('transport-status');
+const transportBoard = document.getElementById('transport-board');
+const transportUnload = document.getElementById('transport-unload');
+const transportPassengers = document.getElementById('transport-passengers');
+const transportCancel = document.getElementById('transport-cancel');
 const productionControls = document.getElementById('production-controls');
 const productionLaunch = document.getElementById('production-launch');
 const productionDialog = document.getElementById('production-dialog');
@@ -88,6 +94,8 @@ const factoryEntries = [];
 let selectedFactory;
 let productionOrigin;
 let pendingAction;
+let unloadingOrder = null;
+let boardingDismissedFor = null;
 let turnChangeTimer;
 const cityOverview = document.getElementById('city-overview');
 const cityEntries = [];
@@ -96,6 +104,7 @@ const ownerNames = {friendly: '味方', enemy: '敵', neutral: '中立'};
 const unitActions = {
   ready: {label: '移動可能'}, spent: {label: '行動済み', marker: '済'},
   attack: {label: '攻撃可能', marker: '攻可'}, deployed: {label: '次のターンから', marker: '次'},
+  carried: {label: '輸送中'},
   acting: {label: '行動中', marker: '動'}, moving: {label: '移動中', marker: '動'},
   staged: {label: '確定待ち', marker: '仮'}, defeated: {label: '撃破'}, ended: {label: '対戦終了'},
 };
@@ -179,6 +188,7 @@ let enemyPositionInView = null;
 let playerScrollTop = null;
 
 function clearMapDetails() {
+  resetTransportSelection();
   detailUnit = null;
   inspectedCell = null;
 }
@@ -422,7 +432,9 @@ function extendRoster(container, entries, units, interactive) {
 }
 
 function selectFriendlyUnit(unit) {
-  if (inputBlocked() || !unit.hp) return;
+  if (inputBlocked() || !unit.hp || unit.carrier) return;
+  unloadingOrder = null;
+  boardingDismissedFor = null;
   inspectedCell = null;
   detailUnit = unit;
   combatAudio.cue('select');
@@ -453,6 +465,7 @@ function nextFriendlyUnit() {
 
 function friendlyAction(unit) {
   if (!unit.hp) return 'defeated';
+  if (unit.carrier) return 'carried';
   if (movingFriendly?.unit === unit) return 'moving';
   if (game.result) return 'ended';
   if (game.stagedMove?.unit === unit) return 'staged';
@@ -608,7 +621,7 @@ function buildFactories() {
     const price = document.createElement('span');
     price.className = 'production-price';
     price.textContent = currency.format(type.cost);
-    detail.append(price, `移動${type.movement} 射程${rangeLabel(type)}`);
+    detail.append(price, `移動${type.movement} ${type.transport ? '非武装' : `射程${rangeLabel(type)}`}`);
     const trait = document.createElement('span');
     trait.className = 'production-trait';
     trait.textContent = type.trait ?? '';
@@ -682,6 +695,107 @@ function rangeLabel({minRange, maxRange}) {
   return minRange === maxRange ? maxRange : `${minRange}〜${maxRange}`;
 }
 
+function transportLimits(type) {
+  const {capacity, vehicles} = type.transport;
+  return vehicles ? `歩兵系${capacity}部隊または地上車両1部隊` : `歩兵系${capacity}部隊`;
+}
+
+function transportCount(unit) {
+  return `搭載 ${game.cargoOf(unit).length}部隊`;
+}
+
+function transportManifest(unit, cargo = game.cargoOf(unit)) {
+  const {capacity} = unit.type.transport;
+  const used = cargo.reduce((total, passenger) => total + (passenger.type.foot ? 1 : 2), 0);
+  return `積載 ${used}/${capacity}`;
+}
+
+function resetTransportSelection() {
+  unloadingOrder = null;
+  boardingDismissedFor = game.activeUnit;
+}
+
+function availableCarriers() {
+  if (unloadingOrder || inputBlocked() || !game.selected) return [];
+  return game.boardingOptions(game.activeUnit);
+}
+
+function renderTransport(carriers) {
+  const unit = game.activeUnit;
+  const isCarrier = Boolean(unit.hp && unit.type.transport);
+  const choosingCarrier = carriers.length > 0 && boardingDismissedFor !== unit;
+  const order = unloadingOrder;
+  const cargo = isCarrier ? game.cargoOf(unit) : [];
+  const show = !inputBlocked() && (isCarrier || carriers.length > 0);
+  setHidden(transportControls, !show);
+  if (!show) return;
+  setHidden(transportBoard, !carriers.length || choosingCarrier);
+  setHidden(transportUnload, !cargo.length || Boolean(order));
+  transportUnload.disabled = !cargo.some(passenger => game.unloadingTargets(unit, passenger).length > 0);
+  setHidden(transportPassengers, !order);
+  setHidden(transportCancel, !order && !choosingCarrier);
+  const label = order ? (order.passenger
+    ? `${order.passenger.name}を降ろす「降」のマスを選択`
+    : '降ろす部隊を選択') : isCarrier
+    ? `${unit.name} · ${transportManifest(unit, cargo)} · 非武装`
+    : choosingCarrier ? '「乗」の印がある輸送部隊を選択' : unit.name;
+  if (transportStatus.textContent !== label) transportStatus.textContent = label;
+  if (order) {
+    for (const [index, button] of [...transportPassengers.children].entries()) {
+      button.setAttribute('aria-pressed', String(cargo[index] === order.passenger));
+    }
+  }
+}
+
+function cancelTransportSelection() {
+  resetTransportSelection();
+  restoreBoardFocus();
+}
+
+function focusTransportTarget(point) {
+  const button = tileAt(point);
+  setBoardTabStop(button);
+  button.focus({preventScroll: true});
+  revealTile(button);
+}
+
+transportCancel.addEventListener('click', cancelTransportSelection);
+transportBoard.addEventListener('click', () => {
+  const carriers = availableCarriers();
+  if (!carriers.length) return;
+  boardingDismissedFor = null;
+  render();
+  focusTransportTarget(carriers[0]);
+});
+transportUnload.addEventListener('click', () => {
+  if (inputBlocked()) return;
+  const carrier = game.activeUnit;
+  if (!carrier.type.transport) return;
+  const passengers = game.cargoOf(carrier).map(passenger => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = passenger.name;
+    button.disabled = !game.unloadingTargets(carrier, passenger).length;
+    button.addEventListener('click', () => {
+      if (inputBlocked() || unloadingOrder?.carrier !== carrier) return;
+      const [target] = game.unloadingTargets(carrier, passenger);
+      if (!target) return;
+      unloadingOrder.passenger = passenger;
+      render();
+      focusTransportTarget(target);
+    });
+    return button;
+  });
+  const first = passengers.find(button => !button.disabled);
+  if (!first) return;
+  unloadingOrder = {carrier, passenger: null};
+  inspectedCell = null;
+  detailUnit = null;
+  transportPassengers.replaceChildren(...passengers);
+  render();
+  first.focus({preventScroll: true});
+});
+
 function render() {
   const waiting = waitingForEnemy();
   const result = movingFriendly ? null : game.result;
@@ -689,18 +803,24 @@ function render() {
   const spent = !game.canMove && !game.canAttack;
   const lost = game.result === 'defeat';
   const friendlyName = '味方' + game.activeUnit.name;
-  const movementTargets = waiting ? new Map() : game.movementTargets();
+  if (unloadingOrder && (inputBlocked() || unloadingOrder.carrier !== game.activeUnit)) unloadingOrder = null;
+  const carriers = availableCarriers();
+  const boardingTargets = new Set(boardingDismissedFor !== game.activeUnit ? carriers : []);
+  const unloadingTargets = unloadingOrder?.passenger
+    ? new Set(game.unloadingTargets(unloadingOrder.carrier, unloadingOrder.passenger).map(({x, y}) => `${x},${y}`)) : null;
+  const movementTargets = waiting || unloadingOrder ? new Map() : game.movementTargets();
   const enemyBase = game.headquarters.enemy;
   const captureReady = capturesSites(game.playerUnit) && movementTargets.has(`${enemyBase.x},${enemyBase.y}`);
   const actingEnemy = game.enemyTurn?.action?.enemy;
   const actedEnemies = new Set(waiting ? game.enemyActions.map(action => action.enemy) : []);
   const enemyAction = unit => {
     if (!unit.hp) return 'defeated';
+    if (unit.carrier) return 'carried';
     if (waiting && unit.readyTurn > game.turn) return 'deployed';
     if (unit === actingEnemy) return 'acting';
     return actedEnemies.has(unit.name) ? 'spent' : '';
   };
-  if (detailUnit && (!detailUnit.hp || waiting || game.result
+  if (detailUnit && (!detailUnit.hp || detailUnit.carrier || waiting || game.result
     || ![...game.friendlyUnits, ...game.enemyUnits].includes(detailUnit))) detailUnit = null;
   const detailReach = detailUnit && !movingFriendly && !game.stagedMove ? game.unitReach(detailUnit) : null;
   const facilityCapture = game.friendlyCapture;
@@ -709,14 +829,17 @@ function render() {
   extendRoster(enemyRoster, enemyRosterEntries, game.enemyUnits, false);
   renderProduction();
   renderEconomy();
+  renderTransport(carriers);
   for (const {unit, card, hp, state} of rosterEntries) {
     const action = friendlyAction(unit);
     const label = unitActions[action].label;
     hp.textContent = `HP ${unit.hp}/${game.maxHP}`;
     const {x, y} = movingFriendly?.unit === unit ? movingFriendly.position : unit;
-    state.textContent = mobileField && unit.hp ? `${placeName(x, y)} · ${label}` : label;
+    const spot = mobileField && unit.hp && !unit.carrier ? placeName(x, y) : '';
+    const load = unit.carrier?.name ?? (unit.hp && unit.type.transport ? transportCount(unit) : '');
+    state.textContent = [spot, label, load].filter(Boolean).join(' · ');
     card.dataset.action = action;
-    card.disabled = !unit.hp || Boolean(game.result);
+    card.disabled = !unit.hp || Boolean(unit.carrier || game.result);
     card.classList.toggle('defeated', !unit.hp);
     card.setAttribute('aria-disabled', String(ordersLocked || card.disabled));
     card.setAttribute('aria-pressed', String(unit === game.activeUnit));
@@ -725,14 +848,15 @@ function render() {
     const action = enemyAction(unit);
     hp.textContent = `HP ${unit.hp}/${game.maxHP}`;
     const {x, y} = movingEnemy?.unit === unit ? movingEnemy.position : unit;
-    const spot = placeName(x, y);
-    state.textContent = !unit.hp ? unitActions.defeated.label : action ? `${spot} · ${unitActions[action].label}` : spot;
+    const spot = unit.hp && !unit.carrier ? placeName(x, y) : '';
+    const load = unit.carrier?.name ?? (unit.hp && unit.type.transport ? transportCount(unit) : '');
+    state.textContent = [spot, unitActions[action]?.label, load].filter(Boolean).join(' · ');
     card.dataset.action = action;
     card.classList.toggle('enemy-acting', unit === actingEnemy);
     card.classList.toggle('defeated', !unit.hp);
   }
   for (const cell of cells) {
-    const {x, y, button, image, idleSprite, hpBadge, actionBadge, productionBadge, base, factory, city, facility} = cell;
+    const {x, y, button, image, idleSprite, hpBadge, actionBadge, productionBadge, transportBadge, cargoBadge, base, factory, city, facility} = cell;
     const terrain = game.terrainAt(x, y);
     const captured = Boolean(base && game.capturedBy && base !== game.capturedBy);
     if (city) button.dataset.city = city.owner;
@@ -748,10 +872,11 @@ function render() {
     else if (movingEnemy && enemy === movingEnemy.unit) enemy = undefined;
     const action = friendly ? friendlyAction(friendly) : enemy ? enemyAction(enemy) : '';
     const actionInfo = unitActions[action];
-    const target = !ordersLocked && enemy && game.canUnitAttack(game.activeUnit, enemy);
-    const reachable = movementTargets.has(`${x},${y}`);
-    const nextMove = Boolean(detailReach?.move.has(`${x},${y}`));
-    const captureHere = active && game.selected && !ordersLocked && game.canCaptureHere;
+    const target = !ordersLocked && !unloadingOrder && enemy && game.canUnitAttack(game.activeUnit, enemy);
+    const key = `${x},${y}`;
+    const reachable = movementTargets.has(key);
+    const nextMove = Boolean(detailReach?.move.has(key));
+    const captureHere = active && game.selected && !ordersLocked && !unloadingOrder && game.canCaptureHere;
     const captureTarget = captureHere || (reachable && (game.canCaptureSite(game.playerUnit, facility)
       || (!game.scenario && base === 'enemy' && capturesSites(game.playerUnit))));
     const progress = game.scenario && facility ? game.captureProgress(facility) : null;
@@ -763,10 +888,16 @@ function render() {
       delete button.dataset.captureSide;
       button.style.removeProperty('--capture-done');
     }
-    const productionReady = !ordersLocked && factory && canOpenProductionDialog && game.productionStatus(factory) === 'ready';
+    const productionReady = !ordersLocked && !unloadingOrder && factory && canOpenProductionDialog && game.productionStatus(factory) === 'ready';
     setHidden(productionBadge, !productionReady);
     button.classList.toggle('action-pending', pendingAction?.cell === cell);
-    if (productionReady || reachable || target || captureHere) button.setAttribute('aria-haspopup', 'dialog');
+    const transportOrder = unloadingTargets?.has(key) ? '降' : boardingTargets.has(friendly) ? '乗' : '';
+    setHidden(transportBadge, !transportOrder);
+    if (transportOrder) {
+      if (transportBadge.textContent !== transportOrder) transportBadge.textContent = transportOrder;
+      if (button.dataset.transportOrder !== transportOrder) button.dataset.transportOrder = transportOrder;
+    } else if (button.hasAttribute('data-transport-order')) delete button.dataset.transportOrder;
+    if (productionReady || reachable || target || captureHere || transportOrder) button.setAttribute('aria-haspopup', 'dialog');
     else button.removeAttribute('aria-haspopup');
     button.classList.toggle('occupied', occupied);
     button.classList.toggle('enemy', Boolean(enemy));
@@ -778,15 +909,21 @@ function render() {
     button.classList.toggle('capture-target', captureTarget);
     button.classList.toggle('captured-base', captured);
     button.classList.toggle('spent', action === 'spent' || action === 'deployed');
+    const unit = enemy ?? friendly;
+    const cargo = unit?.type.transport ? game.cargoOf(unit).length : 0;
+    setHidden(cargoBadge, !cargo);
+    if (cargo && cargoBadge.textContent !== `搭${cargo}`) cargoBadge.textContent = `搭${cargo}`;
     const info = [occupied ? '味方' + friendly.name : enemy ? '敵' + enemy.name : '',
       base ? `${base === 'friendly' ? '味方' : '敵'}の本拠地` : '', captured ? '占領済み' : '',
       facility && !base ? `${ownerNames[facility.owner]}の${facilityNames[facility.kind]}` : '',
       terrain.name, game.coverAt(x, y) ? `防御${game.coverAt(x, y)}` : '',
-      reachable ? `消費移動力${movementTargets.get(`${x},${y}`).cost}` : '',
+      reachable ? `消費移動力${movementTargets.get(key).cost}` : '',
       progress ? `${progress.side === 'friendly' ? '味方' : '敵'}が占領中 残り${progress.points}/${game.maxHP}` : '',
       productionReady ? '生産可能' : '', target ? '攻撃可能' : '', captureTarget ? '占領可能' : reachable ? '移動可能' : '',
       nextMove ? `表示中の${detailUnit.name}が次回移動できるマス` : '',
-      occupied || enemy ? `HP ${(friendly ?? enemy).hp}` : '', actionInfo?.label,
+      transportOrder === '乗' ? '搭乗できる輸送部隊' : transportOrder === '降' ? '降車可能' : '',
+      unit?.type.transport ? `搭載 ${cargo}部隊` : '',
+      unit ? `HP ${unit.hp}` : '', actionInfo?.label,
       !waiting && active && game.selected ? '選択中' : ''].filter(Boolean);
     button.setAttribute('aria-label', info.join('、'));
     button.classList.toggle('inspected', cell === inspectedCell && !waiting);
@@ -795,8 +932,7 @@ function render() {
       button.setAttribute('aria-details', showingUnit ? 'unit-detail' : 'tile-details');
     } else if (button.hasAttribute('aria-details')) button.removeAttribute('aria-details');
     button.classList.toggle('detail-move', nextMove);
-    button.classList.toggle('detail-attack', Boolean(detailReach?.attack.has(`${x},${y}`)));
-    const unit = enemy ?? friendly;
+    button.classList.toggle('detail-attack', Boolean(detailReach?.attack.has(key)));
     const motion = unit && unitMotion(unit.type.id);
     setHidden(image, !unit);
     setHidden(idleSprite, !motion);
@@ -829,7 +965,9 @@ function render() {
   const {movement, attackBonus, trait, firepower} = game.playerUnit;
   document.getElementById('unit-name').textContent = noUnit ? '部隊なし' : game.activeUnit.name;
   document.getElementById('unit-movement').textContent = noUnit ? '—' : movement;
-  document.getElementById('unit-range').textContent = noUnit ? '—' : rangeLabel(game.playerUnit);
+  const transport = game.playerUnit.transport;
+  document.getElementById('unit-range').textContent = noUnit ? '—' : transport ? '非武装' : rangeLabel(game.playerUnit);
+  setHidden(document.getElementById('unit-range-suffix'), noUnit || Boolean(transport));
   const traitLabel = document.getElementById('unit-trait');
   setHidden(traitLabel, noUnit || (!trait && !attackBonus));
   traitLabel.textContent = trait ? `攻撃力 ${firepower} · ${trait}` : attackBonus ? `攻撃力 ＋${attackBonus}` : '';
@@ -919,7 +1057,8 @@ function render() {
     message.textContent = `${friendlyName}は${action}${another ? '別の味方を選べます。' : 'ターンを終了できます。'}`;
   } else if (game.selected) {
     state.textContent = '選択中';
-    message.textContent = '印のあるマスを選ぶと移動先を確認できます。敵が射程に入ると攻撃できます。';
+    message.textContent = transport ? '印のあるマスを選ぶと移動先を確認できます。'
+      : '印のあるマスを選ぶと移動先を確認できます。敵が射程に入ると攻撃できます。';
   } else {
     state.textContent = '行動可能';
     message.textContent = `ターン ${game.turn}。動かす部隊を選んでください。`;
@@ -939,7 +1078,9 @@ function render() {
 
 function renderBattleStatus() {
   const report = document.getElementById('enemy-report');
-  const lines = game.enemyActions.map(({enemy, friendly, from, to, captured, cityCaptured, factoryCaptured, facility, capturing, points}) => {
+  const lines = game.enemyActions.map(({enemy, friendly, from, to, captured, cityCaptured, factoryCaptured, facility, capturing, points, transport}) => {
+    if (transport?.kind === 'board') return `敵${enemy}が${transport.unit}に搭乗`;
+    if (transport?.kind === 'unload') return `敵${enemy}が${transport.unit}を降ろした`;
     const site = captured ? 'headquarters' : facility ?? (cityCaptured ? 'city' : factoryCaptured ? 'factory' : null);
     const capture = site ? `${facilityNames[site]}を占領`
       : capturing ? `${facilityNames[capturing]}を占領中（残り${points}）` : '';
@@ -958,6 +1099,8 @@ function renderBattleStatus() {
 }
 
 function showMap() {
+  resetTransportSelection();
+  boardingDismissedFor = null;
   inspectedCell = null;
   fieldSpeech.clear();
   endCelebration();
@@ -1070,6 +1213,9 @@ function drawOverview() {
   }
   fieldOverview.querySelector('[data-jump="unit"]').textContent = inspected ? '表示中の部隊' : '操作中の部隊';
   fieldOverview.querySelector('[data-jump="platform"]').hidden = !game.sites.some(site => site.kind === 'platform');
+  for (const edge of ['west', 'east']) {
+    fieldOverview.querySelector(`[data-jump="${edge}-island"]`).hidden = !islandCity(edge);
+  }
   const spots = cells.map(({button, base, facility, x, y}) => {
     const spot = document.createElement('span');
     spot.className = 'overview-cell';
@@ -1135,7 +1281,7 @@ const tileTemplate = (() => {
   image.alt = '';
   image.draggable = false;
   button.append(image);
-  for (const name of ['map-idle', 'map-hp', 'unit-action', 'tile-production', 'capture-meter', 'next-move-mark']) {
+  for (const name of ['map-idle', 'map-hp', 'unit-action', 'tile-production', 'tile-transport', 'tile-cargo', 'capture-meter', 'next-move-mark']) {
     const part = document.createElement('span');
     part.className = name;
     part.setAttribute('aria-hidden', 'true');
@@ -1163,6 +1309,23 @@ board.addEventListener('click', (event) => {
     if (!(enemy && game.canUnitAttack(game.activeUnit, enemy) && previewAction(cell, event))) render();
     return;
   }
+  const friendly = game.friendlyAt(x, y);
+  if (unloadingOrder) {
+    const {carrier, passenger} = unloadingOrder;
+    if (passenger && game.unloadingTargets(carrier, passenger).some(target => target.x === x && target.y === y)) {
+      previewTransport('unload', cell, event, passenger, carrier);
+      return;
+    }
+    if (!friendly || friendly === carrier) {
+      render();
+      return;
+    }
+    unloadingOrder = null;
+  }
+  if (friendly && boardingDismissedFor !== game.activeUnit && availableCarriers().includes(friendly)) {
+    previewTransport('board', cell, event, game.activeUnit, friendly);
+    return;
+  }
   if (factory && game.productionStatus(factory) === 'ready' && openProduction(event, cell)) return;
   if (game.selected && game.friendlyAt(x, y) === game.activeUnit && previewCaptureHere(cell, event)) return;
   if (previewAction(cell, event)) return;
@@ -1175,6 +1338,7 @@ board.addEventListener('click', (event) => {
     if (detailUnit) sayOnMap('spotEnemy', {position: detailUnit, speaker: '偵察班'});
     return;
   }
+  boardingDismissedFor = null;
   combatAudio.cue('select');
   game.choose(x, y);
   detailUnit = game.friendlyAt(x, y);
@@ -1214,7 +1378,7 @@ function buildBoard() {
 
 function addTile(x, y) {
   const button = tileTemplate.cloneNode(true);
-  const [image, idleSprite, hpBadge, actionBadge, productionBadge] = button.children;
+  const [image, idleSprite, hpBadge, actionBadge, productionBadge, transportBadge, cargoBadge] = button.children;
   const base = game.headquartersAt(x, y);
   const facility = game.facilityAt(x, y);
   const factory = game.productionSiteAt(x, y);
@@ -1230,7 +1394,7 @@ function addTile(x, y) {
   const idleDelay = `${-(x * 371 + y * 587) % 1600}ms`;
   idleSprite.style.setProperty('--idle-delay', idleDelay);
   image.style.setProperty('--idle-delay', idleDelay);
-  const cell = {x, y, button, image, idleSprite, hpBadge, actionBadge, productionBadge, base, factory, city, facility};
+  const cell = {x, y, button, image, idleSprite, hpBadge, actionBadge, productionBadge, transportBadge, cargoBadge, base, factory, city, facility};
   cellOfButton.set(button, cell);
   cells.push(cell);
   return button;
@@ -1397,6 +1561,40 @@ function previewCaptureHere(cell, opener) {
   return true;
 }
 
+function previewTransport(kind, cell, opener, passenger, carrier) {
+  const boardUnit = kind === 'board';
+  actionTitle.textContent = boardUnit ? '搭乗を確認' : '降車を確認';
+  actionSummary.textContent = boardUnit ? `${passenger.name} → ${carrier.name}`
+    : `${passenger.name} → ${placeName(cell.x, cell.y)}`;
+  actionDetail.textContent = boardUnit ? `搭乗すると${passenger.name}の行動が終了します。`
+    : `降車すると${carrier.name}の行動が終了します。`;
+  actionConfirm.textContent = boardUnit ? '乗せる' : '降ろす';
+  renderActionUnit(carrier);
+  pendingAction = {cell, opener, transport: kind, passenger, carrier};
+  actionDialog.setAttribute('data-transport', '');
+  cell.button.classList.add('action-pending');
+  combatAudio.cue('open');
+  actionDialog.showModal();
+  renderTileDetails();
+}
+
+function commitTransport({transport, passenger, carrier, cell}) {
+  const boardUnit = transport === 'board';
+  const completed = boardUnit
+    ? game.activeUnit === passenger && game.boardUnit(passenger, carrier)
+    : game.activeUnit === carrier && game.unloadUnit(carrier, passenger, cell.x, cell.y);
+  pendingAction = undefined;
+  actionDialog.close();
+  clearMapDetails();
+  if (completed) {
+    saveProgress();
+    combatAudio.cue('confirm');
+  }
+  render();
+  focusTransportTarget(cell);
+  if (completed) flashMapTile(cell, 'deploy', boardUnit ? '搭乗' : '降車');
+}
+
 function previewAction(cell, opener) {
   const {x, y} = cell;
   const unit = game.activeUnit;
@@ -1430,6 +1628,10 @@ function previewAction(cell, opener) {
 
 actionConfirm.addEventListener('click', (event) => {
   if (!pendingAction || inputBlocked(true) || repeatedTap(event, pendingAction.opener)) return;
+  if (pendingAction.transport) {
+    commitTransport(pendingAction);
+    return;
+  }
   const {cell, unit, enemy, captureHere} = pendingAction;
   const {x, y, factory} = cell;
   if (captureHere) {
@@ -1579,13 +1781,17 @@ document.getElementById('tile-details-close').addEventListener('click', closeTil
 document.addEventListener('keydown', (event) => {
   // Escape inside an open dialog (menu, guide, field panels) only closes that dialog.
   if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return;
-  if (game.stagedMove) cancelStagedMove();
+  if (unloadingOrder || (boardingDismissedFor !== game.activeUnit && availableCarriers().length)) {
+    event.preventDefault();
+    cancelTransportSelection();
+  } else if (game.stagedMove) cancelStagedMove();
   else if (!unitDetail.hidden) closeUnitDetail();
   else closeTileDetails();
 });
 
 actionDialog.addEventListener('close', () => {
   if (actionDialog.open) return;
+  actionDialog.removeAttribute('data-transport');
   if (!pendingAction) {
     renderTileDetails();
     return;
@@ -1668,20 +1874,23 @@ function announceEnemyCapture(action, position) {
 }
 
 function playEnemyAction(action, restoreFocus) {
-  const {enemy, from, to, path, friendly} = action;
+  const {enemy, from, to, path, friendly, transport} = action;
   const site = game.facilityAt(to.x, to.y);
-  const capture = game.canCaptureSite(enemy.type, site, 'enemy')
-    || (!game.scenario && game.headquartersAt(to.x, to.y) === 'friendly' && capturesSites(enemy.type));
+  const capture = !transport && (game.canCaptureSite(enemy.type, site, 'enemy')
+    || (!game.scenario && game.headquartersAt(to.x, to.y) === 'friendly' && capturesSites(enemy.type)));
   const commands = [];
   if (path.length) commands.push({id: 'move', label: '移動'});
   if (capture) commands.push({id: 'capture', label: '占領'});
   if (friendly) commands.push({id: 'attack', label: '攻撃'});
+  if (transport) commands.push({id: transport.kind, label: transport.kind === 'board' ? '搭乗' : '降車'});
   if (!commands.length) commands.push({id: 'wait', label: '待機'});
   const origin = placeName(from.x, from.y);
   const destination = placeName(to.x, to.y);
   openEnemyMenu('action', `敵${enemy.name}　${origin}${path.length ? ` → ${destination}` : ''}`, commands);
   const commandDetail = {move: `${destination} へ移動`, capture: `${destination} を占領`,
-    attack: friendly ? `味方${friendly.name}を攻撃` : '', wait: 'その場で待機'};
+    attack: friendly ? `味方${friendly.name}を攻撃` : '', wait: 'その場で待機',
+    board: transport?.kind === 'board' ? `${transport.carrier.name}に搭乗` : '',
+    unload: transport?.kind === 'unload' ? `${transport.passenger.name}を降ろす` : ''};
   const fast = Boolean(game.scenario);
   const steps = commands.flatMap(({id}) => id === 'move'
     ? [{id, position: from, delay: fast ? 70 : 200}, ...path.map(position => ({
@@ -1697,7 +1906,7 @@ function playEnemyAction(action, restoreFocus) {
       movingEnemy = {unit: enemy, position: step.position};
       showEnemyChoice(step.id, step.id, commandDetail[step.id]);
       render();
-      followEnemy(step.position);
+      followEnemy(step.id === 'unload' ? transport.landing : step.position);
       if (index === 0 && path.length) sayOnMap('enemyAdvance', {unit: enemy, side: 'enemy', ambient: true});
       showStride(enemy, previous, step.position, true, step.delay);
       portraitMode.schedule(() => advance(index + 1, step.position), step.delay);
@@ -1716,7 +1925,11 @@ function playEnemyAction(action, restoreFocus) {
     }
     game.resolveEnemyAction(action);
     saveProgress();
-    announceEnemyCapture(game.enemyActions.at(-1), to);
+    const record = game.enemyActions.at(-1);
+    if (record.transport) {
+      const position = transport.kind === 'board' ? transport.carrier : transport.landing;
+      flashMapTile(position, 'deploy', transport.kind === 'board' ? '搭乗' : '降車', 'enemy');
+    } else announceEnemyCapture(record, to);
     runEnemyTurn(restoreFocus);
   }
   advance(0);
@@ -1851,6 +2064,10 @@ overviewGrid.addEventListener('click', event => {
   const y = Math.max(0, Math.min(game.height - 1, Math.floor((event.clientY - rect.top) / rect.height * game.height)));
   jumpToFieldLocation({x, y});
 });
+function islandCity(edge) {
+  return game.sites.find(site => site.island && site.kind === 'city' && (site.x < game.width / 2) === (edge === 'west'));
+}
+
 for (const button of fieldOverview.querySelectorAll('[data-jump]')) {
   button.addEventListener('click', () => {
     const destination = button.dataset.jump;
@@ -1858,6 +2075,11 @@ for (const button of fieldOverview.querySelectorAll('[data-jump]')) {
     if (destination === 'platform') {
       const sites = game.sites.filter(site => site.kind === 'platform');
       const target = sites.find(site => site.owner !== 'friendly') ?? sites[0];
+      if (target) jumpToFieldLocation(target);
+      return;
+    }
+    if (destination.endsWith('-island')) {
+      const target = islandCity(destination.split('-')[0]);
       if (target) jumpToFieldLocation(target);
       return;
     }
@@ -1873,6 +2095,10 @@ productionLaunch.addEventListener('click', event => {
 
 function openProduction(event, cell) {
   if (!canOpenProductionDialog || inputBlocked() || productionDialog.open) return false;
+  if (unloadingOrder || (boardingDismissedFor !== game.activeUnit && availableCarriers().length)) {
+    resetTransportSelection();
+    render();
+  }
   if (cell) selectedFactory = cell.factory;
   productionOrigin = {event, cell};
   positionProductionControls(true);
@@ -1980,6 +2206,12 @@ function resizeGame() {
 window.addEventListener('resize', resizeGame);
 compactControls.addEventListener('change', resizeGame);
 portraitMode.onChange(resizeGame);
+window.matchMedia('(orientation: landscape)').addEventListener('change', () => {
+  if (!unloadingOrder && !pendingAction?.transport && transportCancel.hidden) return;
+  if (pendingAction?.transport && actionDialog.open) actionDialog.close();
+  resetTransportSelection();
+  render();
+});
 showMap();
 for (const atlas of ['map-idle', 'map-march']) {
   const image = new Image();
@@ -2035,6 +2267,10 @@ function topMatchups(entries) {
 
 function renderActionUnit(unit) {
   const {type} = unit;
+  if (type.transport) {
+    actionUnitInfo.textContent = `HP ${unit.hp}/${game.maxHP} · ${transportCount(unit)} · ${transportManifest(unit)} · 非武装`;
+    return;
+  }
   const targets = topMatchups(unitAttacks(unit)).slice(0, 2).map(({name}) => name).join('・');
   actionUnitInfo.textContent = `HP ${unit.hp}/${game.maxHP} · 移動力 ${type.movement} · 射程 ${rangeLabel(type)}`
     + ` ／ 得意な相手 ${targets || 'なし'}`;
@@ -2068,7 +2304,7 @@ function renderUnitDetail(reach) {
   if (title.textContent !== name) title.textContent = name;
   document.getElementById('unit-detail-hp').textContent = `HP ${unit.hp}/${game.maxHP}`;
   document.getElementById('unit-detail-speed').textContent = `移動力 ${type.movement}`;
-  document.getElementById('unit-detail-range-label').textContent = `射程 ${rangeLabel(type)}`;
+  document.getElementById('unit-detail-range-label').textContent = type.transport ? '非武装' : `射程 ${rangeLabel(type)}`;
   document.getElementById('detail-move-count').textContent = reach.move.size;
   document.getElementById('detail-attack-count').textContent = reach.attack.size;
   const terrain = game.terrainAt(unit.x, unit.y);
@@ -2077,13 +2313,17 @@ function renderUnitDetail(reach) {
   const rows = [
     ['種別', `${domainNames[type.domain ?? 'land']}${type.cost ? ` · ${currency.format(type.cost)}` : ''}`],
     ['移動', `${type.movement}（${movementNote(type)}）`],
-    ['射程', `${rangeLabel(type)}（${ranged ? '間接攻撃。移動したターンは攻撃できない' : '直接攻撃'}）`],
-    ['反撃', type.stationary ? 'できない' : 'できる（射程内の相手のみ）'],
+    ['射程', type.transport ? '非武装' : `${rangeLabel(type)}（${ranged ? '間接攻撃。移動したターンは攻撃できない' : '直接攻撃'}）`],
+    ['反撃', type.transport || type.stationary ? 'できない' : 'できる（射程内の相手のみ）'],
     ['占領', type.id === 'patrol' ? '洋上油田のみ' : capturesSites(type) ? 'できる' : 'できない'],
-    ['攻撃対象', type.targets ? type.targets.map(domain => targetNames[domain]).join('・') : '地上'],
+    ['攻撃対象', type.transport ? 'なし' : type.targets ? type.targets.map(domain => targetNames[domain]).join('・') : '地上'],
     ['現在地', `${[...new Set([placeName(unit.x, unit.y), terrain.name])].join(' · ')}${cover ? `（防御+${cover}）` : ''}`],
   ];
   if (!enemy) rows.push(['状態', unitActions[friendlyAction(unit)]?.label ?? '']);
+  if (type.transport) {
+    const cargo = game.cargoOf(unit);
+    rows.push(['輸送能力', transportLimits(type)], ['積荷', cargo.length ? cargo.map(passenger => passenger.name).join('・') : '空き']);
+  }
   if (type.firepower) rows.push(['攻撃力', String(type.firepower)]);
   if (type.trait) rows.push(['特性', type.trait]);
   const stats = document.getElementById('unit-detail-stats');
@@ -2197,6 +2437,7 @@ function savedMatchExists(scenario = currentScenario) {
   }
 }
 function showTitle() {
+  resetTransportSelection();
   fieldSpeech.clear();
   inspectedCell = null;
   renderTileDetails();
@@ -2238,6 +2479,10 @@ let menuConfirmAction = null;
 const menuBlocked = () => portraitMode.blocked || combatScreen.active || waitingForEnemy() || Boolean(movingFriendly);
 document.getElementById('menu-open').addEventListener('click', () => {
   if (menuBlocked() || titleScreen.open) return;
+  if (!transportCancel.hidden) {
+    resetTransportSelection();
+    render();
+  }
   menuSurrender.disabled = Boolean(game.result);
   suspendError.hidden = true;
   combatAudio.cue('open');
