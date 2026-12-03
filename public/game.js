@@ -85,7 +85,6 @@ const compactControls = window.matchMedia('(max-width: 720px)');
 const productionCatalog = document.querySelector('.production-choices');
 const guide = document.getElementById('guide');
 const productionStatus = document.getElementById('production-status');
-const productionMove = document.getElementById('production-move');
 const factoryLegend = document.getElementById('factory-legend');
 const factoryPicker = document.getElementById('factory-picker');
 const productionSite = document.getElementById('production-site');
@@ -533,7 +532,6 @@ function renderProduction() {
       return new Option(label, `${site.x},${site.y}`, false, site === selectedFactory);
     }));
   }
-  productionMove.hidden = !mapFactory || !game.canMoveTo(mapFactory.x, mapFactory.y);
   for (const {factory, icon, owner, button} of factoryEntries) {
     icon.dataset.factory = factory.kind === 'factory' ? factory.owner : '';
     icon.dataset.facilityOwner = factory.owner;
@@ -934,7 +932,8 @@ function render() {
       delete button.dataset.captureSide;
       button.style.removeProperty('--capture-done');
     }
-    const productionReady = !ordersLocked && !unloadingOrder && factory && canOpenProductionDialog && game.productionStatus(factory) === 'ready';
+    const productionReady = !ordersLocked && !unloadingOrder && !reachable
+      && factory && canOpenProductionDialog && game.productionStatus(factory) === 'ready';
     setHidden(productionBadge, !productionReady);
     button.classList.toggle('action-pending', pendingAction?.cell === cell);
     const transportOrder = unloadingTargets?.has(key) ? '降' : boardingTargets.has(friendly) ? '乗' : '';
@@ -943,7 +942,7 @@ function render() {
       if (transportBadge.textContent !== transportOrder) transportBadge.textContent = transportOrder;
       if (button.dataset.transportOrder !== transportOrder) button.dataset.transportOrder = transportOrder;
     } else if (button.hasAttribute('data-transport-order')) delete button.dataset.transportOrder;
-    if (productionReady || reachable || target || captureHere || transportOrder) button.setAttribute('aria-haspopup', 'dialog');
+    if (productionReady || target || captureHere || transportOrder) button.setAttribute('aria-haspopup', 'dialog');
     else button.removeAttribute('aria-haspopup');
     button.classList.toggle('occupied', occupied);
     button.classList.toggle('enemy', Boolean(enemy));
@@ -1417,9 +1416,9 @@ board.addEventListener('click', (event) => {
     previewTransport('board', cell, event, game.activeUnit, friendly);
     return;
   }
-  if (factory && game.productionStatus(factory) === 'ready' && openProduction(event, cell)) return;
   if (game.selected && game.friendlyAt(x, y) === game.activeUnit && previewCaptureHere(cell, event)) return;
   if (previewAction(cell, event)) return;
+  if (factory && game.productionStatus(factory) === 'ready' && openProduction(event, cell)) return;
   if (!game.friendlyAt(x, y)) {
     // Tapping an enemy shows its details and where it can move and strike next.
     detailUnit = game.enemyAt(x, y) ?? null;
@@ -1889,9 +1888,14 @@ function renderMoveConfirm(waiting) {
     ? captureForecast(site, unit)
     : !game.scenario && capturesSites(unit.type) && game.headquartersAt(unit.x, unit.y) === 'enemy' ? '敵本拠地を占領すると勝利' : '';
   moveConfirmRoute.textContent = `味方${unit.name}  ${placeName(from.x, from.y)} → ${placeName(unit.x, unit.y)}`;
-  moveConfirmHint.textContent = [capture,
-    game.canAttack ? '「攻撃」の印がある敵をタップすると、ここから攻撃できます' : 'ここから攻撃できる敵はいません',
-  ].filter(Boolean).join(' ／ ');
+  let nextAction = '';
+  if (unit.type.transport && game.cargoOf(unit).length) {
+    nextAction = game.canUnloadAfterMove() ? `移動を確定すると、このマスから${transportArrival[unit.type.domain]}できます`
+      : '乗員の着地点がありません';
+  } else if (game.canAttack) nextAction = '「攻撃」の印がある敵を選ぶと、ここから攻撃できます';
+  const hint = [capture, nextAction].filter(Boolean).join(' ／ ');
+  moveConfirmHint.textContent = hint;
+  moveConfirmHint.hidden = !hint;
   moveCommit.textContent = capture ? '占領して確定' : '移動を確定';
 }
 
@@ -2328,24 +2332,11 @@ function openProduction(event, cell) {
   return true;
 }
 
-productionMove.addEventListener('click', event => {
-  const cell = productionOrigin?.cell;
-  if (!cell || inputBlocked() || repeatedTap(event, productionOrigin.event) || !game.canMoveTo(cell.x, cell.y)) return;
-  productionDialog.close();
-  previewAction(cell, event);
-});
-
 productionDialog.addEventListener('close', () => {
   if (productionDialog.open || !productionOrigin) return;
   const {cell} = productionOrigin;
   productionOrigin = undefined;
   positionProductionControls();
-  // The move button hands the facility to the pending move instead of dismissing it.
-  if (game.stagedMove) {
-    renderProduction();
-    renderTileDetails();
-    return;
-  }
   clearMapDetails();
   render();
   if (cell && !actionDialog.open && !portraitMode.blocked) cell.button.focus({preventScroll: true});
