@@ -104,7 +104,8 @@ const ownerNames = {friendly: '味方', enemy: '敵', neutral: '中立'};
 const unitActions = {
   ready: {label: '移動可能'}, spent: {label: '行動済み', marker: '済'},
   attack: {label: '攻撃可能', marker: '攻可'}, deployed: {label: '次のターンから', marker: '次'},
-  unload: {label: '乗員を降ろせる', marker: '降可'},
+  unload: {label: '乗員を降ろせる', marker: '降可'}, capture: {label: '占領可能'},
+  board: {label: '搭乗可能'}, blocked: {label: '行動先なし'}, waiting: {label: '待機中'},
   carried: {label: '輸送中'},
   acting: {label: '行動中', marker: '動'}, moving: {label: '移動中', marker: '動'},
   staged: {label: '確定待ち', marker: '仮'}, defeated: {label: '撃破'}, ended: {label: '対戦終了'},
@@ -114,6 +115,7 @@ const saveStatus = document.getElementById('crossing-save-status');
 const replay = document.getElementById('replay');
 const fieldTools = document.getElementById('field-tools');
 const fieldNextUnit = document.getElementById('field-next-unit');
+const fieldNextCount = document.getElementById('field-next-count');
 const enemyPreview = document.getElementById('enemy-preview');
 const enemyFastButton = document.getElementById('enemy-fast');
 const enemyPreviewTitle = document.getElementById('enemy-preview-title');
@@ -137,6 +139,7 @@ const menuConfirm = document.getElementById('menu-confirm');
 const menuConfirmTitle = document.getElementById('menu-confirm-title');
 const menuConfirmText = document.getElementById('menu-confirm-text');
 const menuConfirmOk = document.getElementById('menu-confirm-ok');
+const menuConfirmReview = document.getElementById('menu-confirm-review');
 const moveConfirmRoute = document.getElementById('move-confirm-route');
 const moveConfirmHint = document.getElementById('move-confirm-hint');
 const moveCommit = document.getElementById('move-commit');
@@ -206,7 +209,7 @@ function sayOnMap(event, {unit, position = unit, side = 'friendly', speaker, amb
 }
 
 function acknowledgeUnit(unit) {
-  if (!game.selected || game.activeUnit !== unit || friendlyAction(unit) !== 'ready') return;
+  if (!game.selected || game.activeUnit !== unit || !game.canMove) return;
   const domain = unit.type.domain;
   const foot = ['infantry', 'antitank', 'mortar'].includes(unit.type.id);
   const event = domain === 'air' ? 'selectAir' : domain === 'sea' ? 'selectSea' : foot ? 'selectFoot' : 'selectVehicle';
@@ -446,7 +449,7 @@ function selectFriendlyUnit(unit) {
   inspectedCell = null;
   detailUnit = unit;
   combatAudio.cue('select');
-  if (!mobileField || game.activeUnit !== unit || !game.selected) game.choose(unit.x, unit.y);
+  if (game.activeUnit !== unit || !game.selected) game.choose(unit.x, unit.y);
   saveProgress();
   const tile = friendlyTile();
   setBoardTabStop(tile);
@@ -459,19 +462,18 @@ function selectFriendlyUnit(unit) {
   acknowledgeUnit(unit);
 }
 
-function canAct(unit) {
-  const action = friendlyAction(unit);
-  return action === 'ready' || action === 'attack' || action === 'unload';
+function actionableUnits() {
+  return game.friendlyUnits.filter(unit => game.availableOrder(unit));
 }
 
-function nextFriendlyUnit() {
+function nextFriendlyUnit(ready = actionableUnits()) {
   const units = game.friendlyUnits;
   const current = units.indexOf(game.activeUnit);
-  const other = units.slice(current + 1).concat(units.slice(0, current)).find(canAct);
-  return other ?? (!game.selected && canAct(game.activeUnit) ? game.activeUnit : null);
+  const other = units.slice(current + 1).concat(units.slice(0, current)).find(unit => ready.includes(unit));
+  return other ?? (!game.selected && ready.includes(game.activeUnit) ? game.activeUnit : null);
 }
 
-function friendlyAction(unit) {
+function friendlyAction(unit, order = game.availableOrder(unit)) {
   if (!unit.hp) return 'defeated';
   if (unit.carrier) return 'carried';
   if (movingFriendly?.unit === unit) return 'moving';
@@ -479,11 +481,9 @@ function friendlyAction(unit) {
   if (game.stagedMove?.unit === unit) return 'staged';
   if (unit.readyTurn > game.turn) return 'deployed';
   if (unit.attacked) return 'spent';
-  if (unit.moved) {
-    if (unit.type.transport) return game.canUnload(unit) ? 'unload' : 'spent';
-    return game.canUnitAttack(unit) ? 'attack' : 'spent';
-  }
-  return 'ready';
+  if (game.enemyTurn || game.stagedMove || movingFriendly) return 'waiting';
+  if (order) return order === 'move' ? 'ready' : order;
+  return unit.moved ? 'spent' : 'blocked';
 }
 
 function renderTurn(waiting) {
@@ -843,6 +843,8 @@ function render() {
   const waiting = waitingForEnemy();
   const result = movingFriendly ? null : game.result;
   const ordersLocked = waiting || Boolean(movingFriendly);
+  const available = new Map(game.friendlyUnits.map(unit => [unit, ordersLocked ? null : game.availableOrder(unit)]));
+  const ready = game.friendlyUnits.filter(unit => available.get(unit));
   const canUnloadHere = game.moved && game.canUnload(game.activeUnit);
   const spent = !game.canMove && !game.canAttack && !canUnloadHere;
   const lost = game.result === 'defeat';
@@ -876,7 +878,7 @@ function render() {
   renderEconomy();
   renderTransport(carriers);
   for (const {unit, card, hp, state} of rosterEntries) {
-    const action = friendlyAction(unit);
+    const action = friendlyAction(unit, available.get(unit));
     const label = unitActions[action].label;
     hp.textContent = `HP ${unit.hp}/${game.maxHP}`;
     const {x, y} = movingFriendly?.unit === unit ? movingFriendly.position : unit;
@@ -913,7 +915,7 @@ function render() {
     const occupied = Boolean(friendly);
     const active = friendly === game.activeUnit;
     const enemy = enemyAt.get(index);
-    const action = friendly ? friendlyAction(friendly) : enemy ? enemyAction(enemy) : '';
+    const action = friendly ? friendlyAction(friendly, available.get(friendly)) : enemy ? enemyAction(enemy) : '';
     const actionInfo = unitActions[action];
     const target = !ordersLocked && !unloadingOrder && enemy && game.canUnitAttack(game.activeUnit, enemy);
     const key = `${x},${y}`;
@@ -1103,8 +1105,11 @@ function render() {
   } else if (spent) {
     state.textContent = '行動済み';
     const action = game.attacked ? '行動を終えました。' : `${position} に移動しました。`;
-    const another = game.friendlyUnits.some(unit => unit !== game.activeUnit && canAct(unit));
+    const another = ready.some(unit => unit !== game.activeUnit);
     message.textContent = `${friendlyName}は${action}${another ? '別の味方を選べます。' : 'ターンを終了できます。'}`;
+  } else if (!game.stagedMove && !available.get(game.activeUnit)) {
+    state.textContent = '行動先なし';
+    message.textContent = ready.length ? 'ほかの味方部隊を選べます。' : 'ターンを終了できます。';
   } else if (game.selected) {
     state.textContent = '選択中';
     message.textContent = transport ? '印のあるマスを選ぶと移動先を確認できます。'
@@ -1122,7 +1127,12 @@ function render() {
     if (fieldUnit.textContent !== summary) fieldUnit.textContent = summary;
     fieldFunds.textContent = currency.format(game.funds.friendly);
     for (const button of fieldButtons) button.setAttribute('aria-disabled', String(ordersLocked));
-    fieldNextUnit.setAttribute('aria-disabled', String(ordersLocked || Boolean(result) || !nextFriendlyUnit()));
+    const showCount = !ordersLocked && !game.stagedMove && ready.length > 0;
+    setHidden(fieldNextCount, !showCount);
+    if (showCount) fieldNextCount.textContent = `残り${ready.length}`;
+    fieldNextUnit.setAttribute('aria-label', showCount
+      ? `次の行動可能な味方部隊。行動できる味方は${ready.length}部隊` : '次の行動可能な味方部隊');
+    fieldNextUnit.setAttribute('aria-disabled', String(ordersLocked || Boolean(result) || !nextFriendlyUnit(ready)));
   }
 }
 
@@ -1959,11 +1969,11 @@ actionDialog.addEventListener('close', () => {
 // Ending the turn hands control to the enemy, so it is confirmed first.
 endTurn.addEventListener('click', (event) => {
   if (event.detail > 1 || inputBlocked()) return;
-  const ready = game.friendlyUnits.filter(canAct).length;
+  const ready = actionableUnits().length;
   const note = !game.friendlyUnits.length ? '味方部隊をまだ生産していません。生産せずに敵の手番へ進みます。'
     : ready ? `まだ行動できる部隊が${ready}部隊あります。終了すると敵の手番になります。` : '終了すると敵の手番になります。';
   combatAudio.cue('open');
-  confirmMenu(endTurn, 'ターンを終了しますか？', note, 'ターン終了', finishTurn, false);
+  confirmMenu(endTurn, 'ターンを終了しますか？', note, 'ターン終了', finishTurn, false, ready > 0);
 });
 function finishTurn() {
   if (inputBlocked() || !game.beginEnemyTurn()) return;
@@ -2697,17 +2707,28 @@ document.getElementById('menu-open').addEventListener('click', () => {
   combatAudio.cue('open');
   gameMenu.showModal();
 });
-function confirmMenu(opener, title, text, label, action, danger = true) {
+function confirmMenu(opener, title, text, label, action, danger = true, reviewAvailable = false) {
   menuConfirmTitle.textContent = title;
   menuConfirmText.textContent = text;
   menuConfirmOk.textContent = label;
   menuConfirmOk.classList.toggle('danger', danger);
+  menuConfirmReview.hidden = !reviewAvailable;
   menuConfirmAction = action;
   // Touching a button in Safari may leave focus on its dialog. Give Escape a precise return target.
   opener.focus({preventScroll: true});
   menuConfirm.showModal();
 }
 document.getElementById('menu-confirm-cancel').addEventListener('click', () => menuConfirm.close());
+menuConfirmReview.addEventListener('click', () => {
+  if (!menuConfirm.open || menuConfirmReview.hidden || inputBlocked()) return;
+  const ready = actionableUnits();
+  const unit = nextFriendlyUnit(ready) ?? (ready.includes(game.activeUnit) ? game.activeUnit : null);
+  if (!unit) return;
+  menuConfirmAction = null;
+  menuConfirm.close();
+  selectFriendlyUnit(unit);
+  friendlyTile().focus({preventScroll: true});
+});
 menuConfirm.addEventListener('close', () => {
   if (menuConfirm.open) return;
   const cancelled = Boolean(menuConfirmAction);

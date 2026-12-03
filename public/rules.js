@@ -576,7 +576,10 @@ class BattleMap {
   }
 
   get canCaptureHere() {
-    const unit = this.activeUnit;
+    return this.#canCaptureWith(this.activeUnit);
+  }
+
+  #canCaptureWith(unit) {
     if (!this.scenario || this.enemyTurn || this.result || !deployed(unit)
       || unit.readyTurn > this.turn || unit.moved || unit.attacked) return false;
     const site = this.facilityAt(unit.x, unit.y);
@@ -776,13 +779,26 @@ class BattleMap {
   }
 
   movementTargets() {
-    if (!this.selected || !this.canMove) return new Map();
-    const others = this.#occupiedExcept(this.activeUnit);
+    return this.selected && this.canMove ? this.#moveRoutes(this.activeUnit) : new Map();
+  }
+
+  availableOrder(unit) {
+    if (this.result || this.enemyTurn || this.#staged || !this.friendlyUnits.includes(unit)
+      || !deployed(unit) || unit.readyTurn > this.turn || unit.attacked) return null;
+    if (this.#canCaptureWith(unit)) return 'capture';
+    if (this.canUnitAttack(unit)) return 'attack';
+    if (unit.type.transport && this.canUnload(unit)) return 'unload';
+    if (!unit.moved && !unit.type.transport && this.boardingRoutes(unit).size) return 'board';
+    return !unit.moved && this.#moveRoutes(unit).size ? 'move' : null;
+  }
+
+  #moveRoutes(unit) {
+    const others = this.#occupiedExcept(unit);
     const enemies = others.filter(unit => this.enemyUnits.includes(unit));
     const allies = others.filter(unit => !this.enemyUnits.includes(unit));
     // Friendly units can pass through allied squares but cannot stop on them.
-    const routes = this.#routes(this.activeUnit, enemies, this.playerUnit.movement, this.playerUnit.movement, allies);
-    routes.delete(`${this.x},${this.y}`);
+    const routes = this.#routes(unit, enemies, unit.type.movement, unit.type.movement, allies);
+    routes.delete(`${unit.x},${unit.y}`);
     return routes;
   }
 
