@@ -78,16 +78,17 @@ h2 { font-size: 16px; font-weight: 850; }
 .map-surround { padding: 0 17px 14px 4px; max-height: clamp(294px, 62dvh, 676px); overflow: auto; }
 .map-surround .chart { min-width: calc(var(--columns) * 48px); }
 .map-scroll-note { padding: 6px 12px; color: #e0e8d3; font-size: 12px; }
-.enemy-preview { display: grid; gap: 3px; min-height: 58px; padding: 5px 8px; border-bottom: 1px solid #956457; background: #432d35; color: #fff6e6; }
+.enemy-preview { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; align-items: center; min-height: 58px; padding: 5px 8px; border-bottom: 1px solid #956457; background: #432d35; color: #fff6e6; }
 .enemy-preview-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0 6px; font-size: 13px; }
 .enemy-preview-heading span { color: #f3d4be; font-size: 11px; font-weight: bold; }
-.enemy-preview-choices { display: flex; flex-wrap: wrap; align-items: stretch; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.enemy-fast { min-height: 48px; min-width: 48px; padding: 2px 9px; background: #302630; color: #fff0d9; border: 1px solid #ac7b72; border-radius: 5px; font-size: 12px; font-weight: 800; }
+.enemy-fast[aria-pressed="true"] { border-color: #ffeaad; background: #ffd483; color: #33251c; }
+.enemy-fast:focus-visible { outline-color: #fff0a6; }
+.enemy-preview-choices { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: stretch; gap: 3px; margin: 0; padding: 0; list-style: none; }
 .enemy-preview-choices li { display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: 0 3px; min-width: 48px; padding: 2px 5px; border: 1px solid #ac7b72; border-radius: 4px; background: #5a4149; color: #fff4e4; font-size: 11px; font-weight: bold; }
 .enemy-preview-choices small { color: #ebd7c6; font: bold 10px Consolas, monospace; }
 .enemy-preview-choices [aria-current="true"] { border-color: #ffeaad; background: #ffd483; color: #33251c; }
 .enemy-preview-choices [aria-current="true"] small { color: #5f4129; }
-.enemy-preview[data-menu="production"] .enemy-preview-choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.enemy-preview[data-menu="production"] li { display: grid; justify-items: center; min-width: 0; padding-inline: 2px; }
 .enemy-preview[data-stage="deploy"] .enemy-preview-heading span { color: #ffe096; }
 @media (min-width: 721px) {
   .enemy-preview { position: fixed; z-index: 8; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom));

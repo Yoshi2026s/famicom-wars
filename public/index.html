@@ -9,12 +9,12 @@
     <link rel="apple-touch-icon" sizes="180x180" href="./assets/home-icon-180.png">
     <link rel="icon" type="image/png" sizes="192x192" href="./assets/home-icon-192.png">
     <link rel="manifest" href="./manifest.webmanifest">
-    <link rel="stylesheet" href="./style.css?v=naval-objectives">
+    <link rel="stylesheet" href="./style.css?v=field-polish">
     <link rel="stylesheet" href="./combat.css?v=unit-effects">
     <link rel="stylesheet" href="./combat-fx.css?v=unit-effects">
-    <link rel="stylesheet" href="./battlefield.css?v=transport-transfer">
-    <link rel="stylesheet" href="./presentation.css?v=engagement">
-    <link rel="stylesheet" href="./combat-cinematic.css?v=engagement">
+    <link rel="stylesheet" href="./battlefield.css?v=field-polish">
+    <link rel="stylesheet" href="./presentation.css?v=field-polish">
+    <link rel="stylesheet" href="./combat-cinematic.css?v=field-polish">
     <link rel="stylesheet" href="./unit-combat-effects.css?v=transport">
     <script defer src="./coastal-scenario.js?v=coastal"></script>
     <script defer src="./map-generator.js?v=transport"></script>
@@ -26,10 +26,10 @@
     <script defer src="./unit-art.js?v=transport"></script>
     <script defer src="./scene-art.js?v=content2"></script>
     <script defer src="./unit-combat-effects.js?v=transport"></script>
-    <script defer src="./combat.js?v=transport"></script>
+    <script defer src="./combat.js?v=field-polish"></script>
     <script defer src="./map-art.js?v=engagement"></script>
     <script defer src="./map-dialogue.js?v=1"></script>
-    <script defer src="./game.js?v=transport-transfer"></script>
+    <script defer src="./game.js?v=field-polish"></script>
   </head>
   <body>
     <header class="masthead">
@@ -75,6 +75,7 @@
               <strong id="enemy-preview-title"></strong>
               <span id="enemy-preview-detail"></span>
             </div>
+            <button type="button" class="enemy-fast" id="enemy-fast" aria-label="敵の移動と生産を早送り" aria-pressed="false">早送り</button>
             <ul id="enemy-preview-choices" class="enemy-preview-choices" aria-label="敵の選択"></ul>
           </section>
           <section class="transport-controls" id="transport-controls" aria-label="部隊の輸送" hidden>
@@ -225,7 +226,9 @@
       <div class="field-dialog-content">
         <p>地図を選ぶと、その場所を表示します。</p>
         <p class="unit-detail-legend" id="overview-unit-range" hidden><span class="detail-move-key" aria-hidden="true"></span><b id="overview-unit-range-label"></b></p>
-        <button type="button" class="overview-grid" id="overview-grid" aria-label="表示位置を選ぶ地図"></button>
+        <button type="button" class="overview-grid" id="overview-grid" aria-label="表示位置を選ぶ地図" aria-describedby="overview-keyboard"></button>
+        <p id="overview-keyboard" class="overview-keyboard">矢印キーで地図上の位置を選び、Enterで移動</p>
+        <p id="overview-location" class="overview-location" role="status" aria-atomic="true" hidden></p>
         <div class="overview-jumps" aria-label="マップの表示位置" role="group">
           <button type="button" data-jump="friendly">味方本拠地</button>
           <button type="button" data-jump="unit">操作中の部隊</button>
@@ -282,6 +285,7 @@
     </dialog>
     <dialog id="game-menu" class="game-menu" aria-labelledby="game-menu-title">
       <h2 id="game-menu-title">メニュー</h2>
+      <div id="menu-settings" class="menu-settings" role="group" aria-label="音とCPU" hidden></div>
       <p id="suspend-error" role="alert" hidden></p>
       <div class="menu-actions">
         <button type="button" id="menu-suspend"><b>中断してタイトルへ</b><small>進行を保存します。タイトルの「中断から再開」で続けられます</small></button>
@@ -329,7 +333,8 @@
       <p>輸送装甲車と輸送ヘリは歩兵系1部隊、輸送艦は歩兵系2部隊または地上車両1部隊を運べます。未行動の乗員を選び、移動範囲内の「乗」マークから移動と搭乗をまとめて指示できます。降ろすときは輸送部隊を選び、「降ろす」から部隊と「降」のマスを指定します。降りた乗員は次のターンから行動できます。輸送部隊が撃破されると乗員も失われます。</p>
       <p>「全体図」の「西の離島」「東の離島」で中立都市と補給所を確認できます。輸送艦で砂浜に上陸するか、輸送ヘリで歩兵を降ろして占領します。</p>
       <h3>マップの操作</h3>
-      <p>スマホでは盤面を上下左右にスワイプできます。「次の部隊」で行動できる味方へ、「全体図」で指定した場所へ移動できます。移動や攻撃の対象ではないマスを選ぶと、地形や防御などのマス情報を表示します。味方部隊のマスは通過できますが、止まれません。キーボードでは矢印キーでマスを移り、Enterまたはスペースで選べます。</p>
+      <p>スマホでは盤面を上下左右にスワイプできます。音とCPUの設定は「メニュー」にあります。「次の部隊」で行動できる味方へ、「全体図」で指定した場所へ移動できます。キーボードでは盤面と全体図を矢印キーで移動し、Enterまたはスペースで選べます。敵の手番中の「早送り」は、移動と生産の演出を短縮します。</p>
+      <p>移動や攻撃の対象以外のマスを選ぶと地形や防御を確認できます。味方部隊のマスは通過でき、移動先には空いているマスを選びます。</p>
       <form method="dialog"><button class="end" autofocus>閉じる</button></form>
     </dialog>
     <dialog id="combat-screen" class="platoon" aria-labelledby="combat-title">
