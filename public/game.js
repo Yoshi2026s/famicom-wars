@@ -142,6 +142,8 @@ const menuConfirmRecovery = document.getElementById('menu-confirm-recovery');
 const menuConfirmOk = document.getElementById('menu-confirm-ok');
 const menuConfirmReview = document.getElementById('menu-confirm-review');
 const moveConfirmRoute = document.getElementById('move-confirm-route');
+const moveConfirmCost = document.getElementById('move-confirm-cost');
+const moveConfirmOverview = document.getElementById('move-confirm-overview');
 const moveConfirmHint = document.getElementById('move-confirm-hint');
 const moveConfirmRecovery = document.getElementById('move-confirm-recovery');
 const moveCommit = document.getElementById('move-commit');
@@ -1263,14 +1265,32 @@ function setMobileFieldLayout() {
   return true;
 }
 
+function overviewMove() {
+  return actionDialog.open ? null : game.stagedMove;
+}
+
 function overviewUnit() {
-  return actionDialog.open || !unitDetail.hidden ? detailUnit : null;
+  return !overviewMove() && (actionDialog.open || !unitDetail.hidden) ? detailUnit : null;
+}
+
+function moveRouteSummary({unit, cost, path}) {
+  return `消費移動力 ${cost} / ${unit.type.movement}（${path.length}マス）`;
 }
 
 function drawOverview() {
   overviewGrid.style.setProperty('--columns', game.width);
   overviewGrid.style.setProperty('--rows', game.height);
+  const staged = overviewMove();
   const inspected = overviewUnit();
+  const route = new Map();
+  const routeLegend = document.getElementById('overview-staged-route');
+  routeLegend.hidden = !staged;
+  routeLegend.textContent = staged ? `仮移動の経路　${moveRouteSummary(staged)}` : '';
+  if (staged) {
+    route.set(staged.from.y * game.width + staged.from.x, 'start');
+    staged.path.forEach(({x, y}, index) => route.set(y * game.width + x,
+      index === staged.path.length - 1 ? 'destination' : 'step'));
+  }
   const reach = inspected && game.unitReach(inspected);
   const legend = document.getElementById('overview-unit-range');
   legend.hidden = !inspected;
@@ -1286,7 +1306,8 @@ function drawOverview() {
   }
   const unitJump = fieldOverview.querySelector('[data-jump="unit"]');
   unitJump.hidden = !inspected && Boolean(game.activeUnit.standby);
-  unitJump.textContent = inspected ? 'この部隊' : '現在の部隊';
+  unitJump.textContent = staged ? '移動先' : inspected ? 'この部隊' : '現在の部隊';
+  fieldOverview.querySelector('[data-jump="route-start"]').hidden = !staged;
   const roads = MapGenerator.landCrossings(game.scenario?.map);
   const platforms = game.sites.filter(site => site.kind === 'platform');
   const splitCoasts = platforms.length === 2 && platforms[0].y !== platforms[1].y;
@@ -1318,6 +1339,8 @@ function drawOverview() {
     if (reach?.move.has(`${x},${y}`)) spot.dataset.nextMove = '';
     if (reach?.attack.has(`${x},${y}`)) spot.dataset.nextAttack = '';
     if (inspected?.x === x && inspected.y === y) spot.dataset.rangeOrigin = '';
+    const onRoute = route.get(y * game.width + x);
+    if (onRoute) spot.dataset.stagedRoute = onRoute;
     return spot;
   });
   overviewGrid.replaceChildren(...spots, overviewWindow);
@@ -1835,14 +1858,12 @@ actionConfirm.addEventListener('click', (event) => {
 });
 
 function stageFriendlyMove(cell) {
-  const unit = game.activeUnit;
-  const route = game.movementTargets().get(`${cell.x},${cell.y}`);
-  const from = {x: unit.x, y: unit.y};
-  if (!route || !game.stageMove(cell.x, cell.y)) return false;
+  if (!game.stageMove(cell.x, cell.y)) return false;
+  const {unit, from, path} = game.stagedMove;
   combatAudio.playMove(unit.type);
   sayOnMap('move', {unit, position: cell});
   inspectedCell = cell;
-  animateFriendlyMove(unit, from, routeSteps(route), () => {
+  animateFriendlyMove(unit, from, path, () => {
     render();
     moveCommit.focus({preventScroll: true});
     // Keep the moved unit visible above the confirm bar.
@@ -1880,10 +1901,11 @@ function commitStagedMove() {
 }
 
 function renderMoveConfirm(waiting) {
-  const staged = !waiting && !movingFriendly ? game.stagedMove : null;
-  document.documentElement.classList.toggle('move-staged', Boolean(game.stagedMove));
+  const move = game.stagedMove;
+  const staged = !waiting && !movingFriendly ? move : null;
+  document.documentElement.classList.toggle('move-staged', Boolean(move));
   for (const cell of board.querySelectorAll('.tile.staged-origin')) cell.classList.remove('staged-origin');
-  if (game.stagedMove) tileAt(game.stagedMove.from).classList.add('staged-origin');
+  if (move) tileAt(move.from).classList.add('staged-origin');
   moveConfirm.hidden = !staged;
   mapSurround.style.paddingBottom = '';
   if (!staged) return;
@@ -1900,6 +1922,7 @@ function renderMoveConfirm(waiting) {
     ? captureForecast(site, unit)
     : !game.scenario && capturesSites(unit.type) && game.headquartersAt(unit.x, unit.y) === 'enemy' ? '敵本拠地を占領すると勝利' : '';
   moveConfirmRoute.textContent = `味方${unit.name}  ${placeName(from.x, from.y)} → ${placeName(unit.x, unit.y)}`;
+  moveConfirmCost.textContent = moveRouteSummary(staged);
   let nextAction = '';
   if (unit.type.transport && game.cargoOf(unit).length) {
     nextAction = game.canUnloadAfterMove() ? `移動を確定すると、このマスから${transportArrival[unit.type.domain]}できます`
@@ -2261,6 +2284,7 @@ function showOverview(event) {
 }
 
 document.getElementById('desktop-overview').addEventListener('click', showOverview);
+moveConfirmOverview.addEventListener('click', showOverview);
 document.getElementById('unit-detail-range').addEventListener('click', showOverview);
 document.getElementById('action-unit-range').addEventListener('click', showOverview);
 for (const [index, button] of fieldButtons.entries()) {
@@ -2299,7 +2323,12 @@ function islandCity(edge) {
 for (const button of fieldOverview.querySelectorAll('[data-jump]')) {
   button.addEventListener('click', () => {
     const destination = button.dataset.jump;
-    const unit = overviewUnit() ?? game.activeUnit;
+    const staged = overviewMove();
+    const unit = staged?.unit ?? overviewUnit() ?? game.activeUnit;
+    if (destination === 'route-start') {
+      if (staged) jumpToFieldLocation(staged.from);
+      return;
+    }
     if (destination.endsWith('-road')) {
       const roads = MapGenerator.landCrossings(game.scenario?.map);
       const target = destination === 'north-road' ? roads[0] : roads[1];

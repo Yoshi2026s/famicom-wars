@@ -534,6 +534,10 @@ html.portrait-blocked .transport-transfer::after { animation-play-state: paused;
 .overview-cell[data-next-attack]:not([data-next-move]) { background-color: #e29d81; }
 .overview-cell[data-next-attack] { outline: 1px solid #943a25; outline-offset: -1px; }
 .overview-cell[data-range-origin] { box-shadow: inset 0 0 0 2px #fff3a2; }
+.overview-cell[data-staged-route] { box-shadow: none; background: #82f3d9; }
+.overview-cell[data-staged-route="start"] { background: #fff0ae; }
+.overview-cell[data-staged-route="destination"] { outline: 1px solid #fff; outline-offset: -1px; background: #66c5ff; }
+.overview-route-summary { color: #24564b; font-weight: 750; }
 .overview-cell[data-cursor] { position: relative; z-index: 2; outline: 2px solid #fff; box-shadow: 0 0 0 3px #182d3a; }
 .overview-keyboard { display: none; }
 .overview-grid:focus-visible + .overview-keyboard,
@@ -843,6 +847,8 @@ html:is(.portrait-blocked, .combat-open) :is(.water-glints i, .tile > img),
 .move-confirm[hidden] { display: none; }
 .move-confirm h2 { margin: 0 0 2px; font-size: 16px; }
 .move-confirm p { margin: 2px 0; font-size: 13px; line-height: 1.4; }
+.move-route-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.move-route-summary .replay { width: auto; min-width: 48px; min-height: 48px; margin: 0; padding: 4px 8px; }
 #move-confirm-hint { color: #5a6158; }
 /* Cancel on the left, confirm on the right, with a clear gap against mis-taps. */
 .move-confirm-buttons { display: flex; gap: 16px; margin-top: 10px; }

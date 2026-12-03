@@ -12,13 +12,13 @@
     <link rel="stylesheet" href="./style.css?v=tactical-readability">
     <link rel="stylesheet" href="./combat.css?v=unit-effects">
     <link rel="stylesheet" href="./combat-fx.css?v=unit-effects">
-    <link rel="stylesheet" href="./battlefield.css?v=recovery-forecast">
+    <link rel="stylesheet" href="./battlefield.css?v=staged-move-route">
     <link rel="stylesheet" href="./presentation.css?v=field-polish">
     <link rel="stylesheet" href="./combat-cinematic.css?v=field-polish">
     <link rel="stylesheet" href="./unit-combat-effects.css?v=transport">
     <script defer src="./coastal-scenario.js?v=coastal"></script>
     <script defer src="./map-generator.js?v=diagonal-fronts"></script>
-    <script defer src="./rules.js?v=recovery-forecast"></script>
+    <script defer src="./rules.js?v=staged-move-route"></script>
     <script defer src="./crossing-save.js?v=coastal"></script>
     <script defer src="./combat-audio.js?v=transport-transfer"></script>
     <script defer src="./music.js?v=cinema-resonance"></script>
@@ -29,7 +29,7 @@
     <script defer src="./combat.js?v=field-polish"></script>
     <script defer src="./map-art.js?v=engagement"></script>
     <script defer src="./map-dialogue.js?v=1"></script>
-    <script defer src="./game.js?v=recovery-forecast"></script>
+    <script defer src="./game.js?v=staged-move-route"></script>
   </head>
   <body>
     <header class="masthead">
@@ -132,9 +132,13 @@
               <dl class="unit-detail-stats" id="unit-detail-stats"></dl>
             </div>
           </section>
-          <section class="move-confirm" id="move-confirm" aria-labelledby="move-confirm-title" aria-describedby="move-confirm-route move-confirm-hint move-confirm-recovery" hidden>
+          <section class="move-confirm" id="move-confirm" aria-labelledby="move-confirm-title" aria-describedby="move-confirm-route move-confirm-cost move-confirm-hint move-confirm-recovery" hidden>
             <h2 id="move-confirm-title">移動を確定しますか？</h2>
             <p id="move-confirm-route"></p>
+            <div class="move-route-summary">
+              <p id="move-confirm-cost"></p>
+              <button class="replay" id="move-confirm-overview" type="button" aria-haspopup="dialog" aria-controls="field-overview-dialog">経路の全体図</button>
+            </div>
             <p id="move-confirm-hint" hidden></p>
             <p class="recovery-forecast" id="move-confirm-recovery" hidden></p>
             <div class="move-confirm-buttons">
@@ -232,7 +236,8 @@
           <span><i class="detail-move-key" aria-hidden="true"></i><span id="overview-unit-range-label"></span></span>
           <span id="overview-attack-legend" hidden><i class="detail-attack-key" aria-hidden="true"></i><span></span></span>
         </div>
-        <button type="button" class="overview-grid" id="overview-grid" aria-label="表示位置を選ぶ地図" aria-describedby="overview-keyboard"></button>
+        <p id="overview-staged-route" class="overview-route-summary" hidden></p>
+        <button type="button" class="overview-grid" id="overview-grid" aria-label="表示位置を選ぶ地図" aria-describedby="overview-keyboard overview-staged-route"></button>
         <p id="overview-keyboard" class="overview-keyboard">矢印キーで地図上の位置を選び、Enterで移動</p>
         <p id="overview-location" class="overview-location" role="status" aria-atomic="true" hidden></p>
         <div class="overview-legend" aria-label="全体図の凡例">
@@ -244,6 +249,7 @@
         </div>
         <div class="overview-jumps" aria-label="マップの表示位置" role="group">
           <button type="button" data-jump="friendly">味方本拠地</button>
+          <button type="button" data-jump="route-start" hidden>出発地点</button>
           <button type="button" data-jump="unit">現在の部隊</button>
           <button type="button" data-jump="enemy">敵本拠地</button>
           <button type="button" data-jump="north-road" hidden>北の街道</button>
@@ -351,6 +357,7 @@
       <p>輸送装甲車と輸送ヘリは歩兵系1部隊、輸送艦は歩兵系2部隊または地上車両1部隊を運べます。未行動の乗員を選び、「乗」マークから移動と搭乗を指示します。輸送部隊がまだ移動していなければ、搭乗後に表示される範囲を選んでそのまま運べます。「降可」は移動後も降ろせる印です。「降ろす」から乗員と「降」のマスを選び、移動に切り替えるときは「移動」を選びます。降りた乗員は次のターンから行動できます。輸送部隊が撃破されると乗員も失われます。</p>
       <p>「全体図」の「西の離島」「東の離島」で港・都市・補給所を確認できます。港を占領すると艦艇の生産・修理ができ、補給所では航空部隊も回復できます。敵は守りの薄い港に増援を送り込みます。こちらが奪った港にも、艦艇と航空機で上陸を援護し、輸送した歩兵で奪還を狙います。</p>
       <h3>マップの操作</h3>
+      <p>移動確認には消費する移動力と通過するマス数が出ます。「経路の全体図」で経路を確認し、出発地点や移動先に表示を移せます。</p>
       <p>スマホでは盤面を上下左右にスワイプできます。音とCPUの設定は「メニュー」にあります。「次の部隊」で行動できる味方へ、「全体図」で指定した場所へ移動できます。キーボードでは盤面と全体図を矢印キーで移動し、Enterまたはスペースで選べます。敵の手番中の「早送り」は、移動と生産の演出を短縮します。</p>
       <p>移動や攻撃の対象以外のマスを選ぶと地形や防御を確認できます。味方部隊のマスは通過でき、移動先には空いているマスを選びます。</p>
       <form method="dialog"><button class="end" autofocus>閉じる</button></form>
