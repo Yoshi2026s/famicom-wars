@@ -451,17 +451,19 @@ const combatScreen = (() => {
     const notes = [];
     const cards = scene.strikes.map((hit, index) => {
       const action = index === 0 ? '先攻' : '反撃';
+      const labelText = `${hit.attacker === 'player' ? '味方' : '敵'}の${action}`;
+      const target = hit.attacker === 'player' ? '敵' : '味方';
       const defense = defenseMessage(hit);
       const losses = hit.lostCargo?.length ? `乗員消失 ${hit.lostCargo.join('・')}` : '';
       const details = [hit.critical ? 'クリティカル' : '', defense, losses].filter(Boolean);
-      notes.push(`${action} ${hit.damage}ダメージ${details.map(detail => `（${detail}）`).join('')}`);
+      notes.push(`${labelText}で${target}に${hit.damage}ダメージ${details.map(detail => `（${detail}）`).join('')}`);
       const card = document.createElement('li');
       const label = document.createElement('span');
       const damage = document.createElement('b');
       const detail = document.createElement('small');
       card.dataset.side = hit.attacker;
-      label.textContent = action;
-      damage.textContent = hit.damage ? `−${hit.damage} HP` : '0 HP';
+      label.textContent = labelText;
+      damage.textContent = hit.damage ? `${target} −${hit.damage} HP` : `${target} 0ダメージ`;
       detail.textContent = details.join(' · ');
       detail.hidden = !detail.textContent;
       card.append(label, damage, detail);

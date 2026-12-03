@@ -55,11 +55,14 @@ body {
 .turn strong, .turn-change span { color: var(--team); }
 @media (301px <= width <= 720px) {
   [data-mobile-field] .intro {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "title title turn" "save sound sound";
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "title turn" "save turn";
+    row-gap: 0;
   }
-  [data-mobile-field] .crossing-save-status { max-width: 13ch; }
+  [data-mobile-field] .crossing-save-status[data-error] { grid-column: 1 / -1; }
 }
+.menu-settings { margin: 4px 0 8px; padding: 0 6px; border-block: 1px solid #b6c8c7; }
+.menu-settings .sound-controls { justify-content: space-around; }
 
 .map-panel, [data-mobile-field] .map-panel { border-color: var(--steel); }
 .map-panel, .unit-panel, .orders { box-shadow: 0 4px 18px #060e17a8; }

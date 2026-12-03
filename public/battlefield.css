@@ -72,6 +72,11 @@ html.orders-visible main[data-mobile-field] { padding-bottom: calc(var(--mobile-
 .map-speech-name { display: block; color: var(--speech-ink); font-size: 11px; }
 .map-speech-quote { display: block; font-size: 14px; font-weight: 800; }
 body:has(dialog[open]) .map-speech { visibility: hidden; }
+@media (max-width: 420px) and (max-height: 610px) {
+  [data-mobile-field] .map-speech { padding: 3px 7px; }
+  [data-mobile-field] .map-speech-name { display: none; }
+  [data-mobile-field] .map-speech-quote { font-size: 12px; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .map-speech:not([hidden]) { animation: map-speech-in .16s ease-out; }
   @keyframes map-speech-in { from { opacity: 0; translate: 0 3px; } }
@@ -511,6 +516,10 @@ html.portrait-blocked .transport-transfer::after { animation-play-state: paused;
 }
 .overview-cell[data-next-move] { background: #88d3ff; box-shadow: inset 0 0 0 1px #194e8c; }
 .overview-cell[data-range-origin] { box-shadow: inset 0 0 0 2px #fff3a2; }
+.overview-cell[data-cursor] { position: relative; z-index: 2; outline: 2px solid #fff; box-shadow: 0 0 0 3px #182d3a; }
+.overview-keyboard { display: none; }
+.overview-grid:focus-visible + .overview-keyboard,
+.overview-location { display: block; margin: 4px 0 0; color: #283f4e; font-size: 12px; }
 .overview-window { position: absolute; z-index: 1; outline: 2px solid #fff9db; outline-offset: -2px; box-shadow: 0 0 0 1px #283040a0; pointer-events: none; }
 .overview-jumps { display: grid; grid-template-columns: repeat(3, minmax(48px, 1fr)); gap: 4px; margin-top: 8px; }
 .overview-jumps:has([data-jump="platform"]:not([hidden])):not(:has([data-jump="west-island"]:not([hidden]))) {
@@ -767,7 +776,7 @@ html:is(.portrait-blocked, .combat-open) :is(.water-glints i, .tile > img),
   color: #e0f2ff;
 }
 .transport-controls[hidden], .transport-controls [hidden] { display: none; }
-.transport-controls p { flex: 1 1 12em; margin: 0; font-size: 14px; line-height: 1.4; }
+.transport-controls p { flex: 1 1 9em; margin: 0; font-size: 14px; line-height: 1.4; }
 .transport-buttons, #transport-passengers { display: flex; flex-wrap: wrap; gap: 4px; }
 .transport-controls button {
   min-width: 48px;
