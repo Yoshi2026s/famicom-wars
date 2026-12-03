@@ -669,10 +669,21 @@ class BattleMap {
     return [...this.boardingRoutes(passenger).keys()];
   }
 
+  #mayUnload(carrier) {
+    return !this.result && !this.enemyTurn && !this.#staged && this.friendlyUnits.includes(carrier)
+      && deployed(carrier) && Boolean(carrier.type.transport) && !carrier.attacked && carrier.readyTurn <= this.turn;
+  }
+
+  canUnload(carrier) {
+    if (!this.#mayUnload(carrier)) return false;
+    const cargo = this.cargoOf(carrier);
+    if (!cargo.length) return false;
+    const occupied = this.#occupiedExcept(carrier);
+    return cargo.some(passenger => this.#landingTiles(carrier, passenger, carrier, occupied).length > 0);
+  }
+
   unloadingTargets(carrier, passenger) {
-    if (this.result || this.enemyTurn || this.#staged || !this.friendlyUnits.includes(carrier)
-      || !deployed(carrier) || carrier.attacked || carrier.readyTurn > this.turn
-      || !this.cargoOf(carrier).includes(passenger)) return [];
+    if (!this.#mayUnload(carrier) || !this.cargoOf(carrier).includes(passenger)) return [];
     return this.#landingTiles(carrier, passenger);
   }
 

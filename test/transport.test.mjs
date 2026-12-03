@@ -29,6 +29,7 @@ test('装甲車に隣接搭乗し、乗員は盤面・射程・占領・修理�
 
   game.choose(carrier.x, carrier.y);
   assert.ok(game.stageMove(6, 8));
+  assert.equal(game.canUnload(carrier), false);
   assert.deepEqual(game.unloadingTargets(carrier, passenger), []);
   assert.ok(!game.unloadUnit(carrier, passenger, 6, 7));
   const restored = roundTrip(game);
@@ -38,11 +39,13 @@ test('装甲車に隣接搭乗し、乗員は盤面・射程・占領・修理�
   game = roundTrip(game);
   [carrier, passenger] = game.friendlyUnits;
   assert.deepEqual([carrier.x, carrier.y, passenger.x, passenger.y], [6, 8, 4, 8]);
+  assert.ok(game.canUnload(carrier));
   assert.ok(game.unloadUnit(carrier, passenger, 6, 7));
   assert.equal(game.friendlyAt(6, 7), passenger);
   assert.equal(game.canUnitAttack(passenger), false);
   assert.equal(carrier.attacked, true);
   assert.equal(passenger.attacked, true);
+  assert.equal(game.canUnload(carrier), false);
   assert.deepEqual(game.cargoOf(carrier), []);
   assert.ok(!Object.hasOwn(game.crossingSnapshot().friendlyUnits[1], 'carriedBy'));
 });
@@ -65,6 +68,19 @@ test('輸送艦は歩兵系2部隊か車両1部隊、港でも水上や占有マ
   assert.ok(vehicleGame.boardUnit(vehicle, vehicleShip));
   assert.ok(!vehicleGame.boardUnit(foot, vehicleShip));
   assert.equal(roundTrip(vehicleGame).friendlyUnits[1].carrier.type.id, 'landingcraft');
+});
+
+test('上陸先に空きがあるときだけ、移動済みの輸送艦に降車の選択肢が残る', () => {
+  const game = coastalUnits([savedUnit('landingcraft', 4, 1, {moved: true}),
+    savedUnit('infantry', 5, 2, {carriedBy: 0}), savedUnit('tank', 4, 2)]);
+  const [ship, infantry, blocker] = game.friendlyUnits;
+  assert.equal(game.canUnload(ship), false);
+  assert.deepEqual(game.unloadingTargets(ship, infantry), []);
+  blocker.x = 3;
+  assert.ok(game.canUnload(ship));
+  assert.deepEqual(game.unloadingTargets(ship, infantry), [{x: 4, y: 2}]);
+  assert.ok(game.beginEnemyTurn());
+  assert.equal(game.canUnload(ship), false);
 });
 
 test('搭乗経路は移動力と占有を守り、経路上の施設を占領せず1回で搭乗する', () => {

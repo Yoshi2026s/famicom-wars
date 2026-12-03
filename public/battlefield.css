@@ -499,8 +499,11 @@ html.portrait-blocked .transport-transfer::after { animation-play-state: paused;
 .overview-cell[data-terrain="marsh"] { --terrain-color: #5d9382; }
 .overview-cell[data-terrain="bridge"] { --terrain-color: #ba8955; }
 .overview-cell[data-terrain="sea"] { --terrain-color: #28688b; }
-.overview-cell[data-terrain="shoal"] { --terrain-color: #438c9c; }
+.overview-cell[data-terrain="shoal"] { --terrain-color: #61b2bd; }
 .overview-cell[data-terrain="road"] { --terrain-color: #ae9c74; }
+.overview-cell[data-terrain="reef"], .overview-reef-key {
+  background-image: repeating-linear-gradient(135deg, #142f3ddd 0 1px, transparent 1px 3px);
+}
 .overview-cell[data-side]::after { content: ""; width: 55%; aspect-ratio: 1; background: #23818f; border: 1px solid white; border-radius: 50%; }
 .overview-cell[data-side="enemy"]::after { background: #9d382b; border-radius: 1px; transform: rotate(45deg); }
 .overview-cell[data-facility="friendly"] { box-shadow: inset 0 0 0 2px #75dbee; }
@@ -514,12 +517,21 @@ html.portrait-blocked .transport-transfer::after { animation-play-state: paused;
   border-radius: 1px;
   background: #f5ca72;
 }
-.overview-cell[data-next-move] { background: #88d3ff; box-shadow: inset 0 0 0 1px #194e8c; }
+.overview-cell[data-next-move] { background-color: #88d3ff; box-shadow: inset 0 0 0 1px #194e8c; }
+.overview-cell[data-next-attack]:not([data-next-move]) { background-color: #e29d81; }
+.overview-cell[data-next-attack] { outline: 1px solid #943a25; outline-offset: -1px; }
 .overview-cell[data-range-origin] { box-shadow: inset 0 0 0 2px #fff3a2; }
 .overview-cell[data-cursor] { position: relative; z-index: 2; outline: 2px solid #fff; box-shadow: 0 0 0 3px #182d3a; }
 .overview-keyboard { display: none; }
 .overview-grid:focus-visible + .overview-keyboard,
 .overview-location { display: block; margin: 4px 0 0; color: #283f4e; font-size: 12px; }
+.overview-legend { display: flex; flex-wrap: wrap; gap: 3px 10px; margin: 5px 0; font-size: 12px; }
+.overview-legend > span { display: inline-flex; align-items: center; gap: 4px; }
+.overview-legend i { flex: none; width: 11px; height: 11px; border: 1px solid #375469; border-radius: 2px; }
+.overview-legend .overview-friendly-key { background: #23818f; border-radius: 50%; }
+.overview-legend .overview-enemy-key { width: 9px; height: 9px; background: #9d382b; transform: rotate(45deg); }
+.overview-shoal-key { background: #61b2bd; }
+.overview-reef-key { background-color: #427a83; }
 .overview-window { position: absolute; z-index: 1; outline: 2px solid #fff9db; outline-offset: -2px; box-shadow: 0 0 0 1px #283040a0; pointer-events: none; }
 .overview-jumps { display: grid; grid-template-columns: repeat(3, minmax(48px, 1fr)); gap: 4px; margin-top: 8px; }
 .overview-jumps:has([data-jump="platform"]:not([hidden])):not(:has([data-jump="west-island"]:not([hidden]))) {
