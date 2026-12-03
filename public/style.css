@@ -224,11 +224,12 @@ dd span { font-family: sans-serif; font-size: 12px; }
 .production-heading > span { font-size: 12px; white-space: nowrap; }
 .factory-picker { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .factory-picker button { min-width: 56px; min-height: 48px; border: 1px solid #9ba99a; border-radius: 4px; background: #f4f2e7; color: #23413a; font: bold 14px Consolas, monospace; }
-.factory-picker button:is([data-state="used"], [data-state="occupied"], [data-state="insufficient"]) { opacity: .62; }
+.factory-picker button:is([data-state="used"], [data-state="occupied"], [data-state="insufficient"], [data-state="limit"]) { opacity: .62; }
 .factory-picker button[data-state="used"]::after { content: " 済"; font-size: 12px; }
 .factory-picker button[aria-pressed="true"] { background: #2d5a54; color: #fff9eb; border-color: #2d5a54; }
 .production-site { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 13px; }
 .production-site select { flex: 1; min-width: 0; min-height: 48px; padding: 0 6px; border: 1px solid #9ba99a; border-radius: 4px; background: #f4f2e7; color: #23413a; font: inherit; font-size: 16px; }
+.production #production-ready-count { margin: 3px 0 0; padding: 0; color: #274b40; font-size: 12px; font-weight: 750; }
 .production #production-status { padding: 4px 0 7px; font-size: 12px; line-height: 1.65; margin: 0; }
 .production-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .production-choices button { min-width: 48px; min-height: 48px; padding: 4px 2px; border: 1px solid #2d5a54; border-radius: 4px; background: #cfebe0; color: #203d37; font-size: 12px; font-weight: 800; }
@@ -337,6 +338,7 @@ html:is(.portrait-blocked, .timers-held) :is(#combat-screen, #combat-screen *, #
   .production-launch { display: block; min-width: 48px; min-height: 48px; padding: 6px; border: 1px solid #2d5a54;
     border-bottom-width: 3px; border-radius: 5px; background: #cfebe0; color: #203d37; font-weight: 850; }
   .production-launch:not([aria-disabled="true"]):active { background: #b4dbce; }
+  #production-launch-count:not([hidden]) { display: block; font-size: 11px; line-height: 1.15; }
   .portrait { height: 110px; }
 }
 @media (max-height: 480px) and (min-width: 640px) and (pointer: fine) {
