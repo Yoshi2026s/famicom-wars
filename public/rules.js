@@ -925,20 +925,33 @@ class BattleMap {
     if (this.result) return;
     this.turn += 1;
     this.facilityHealing = [];
-    for (const [side, units] of [['friendly', this.friendlyUnits], ['enemy', this.enemyUnits]]) {
+    for (const side of ['friendly', 'enemy']) {
       this.funds[side] += this.incomeFor(side);
-      for (const unit of units) {
-        if (!deployed(unit) || unit.hp >= this.maxHP) continue;
-        const facility = this.facilityAt(unit.x, unit.y);
-        if (!this.#canRecover(unit, side, facility)) continue;
-        // Repairs are paid for; with too little money only the affordable HP is restored.
-        const amount = this.#affordableRecovery(unit, side);
+      for (const {unit, facility, amount, cost} of this.#recoveryPlan(side, this.funds[side])) {
         if (!amount) continue;
-        const cost = amount * repairCostPerHP(unit.type, facility);
         unit.hp += amount;
         this.funds[side] -= cost;
         this.facilityHealing.push({side, unit: unit.name, amount, facility: facility.kind, cost});
       }
+    }
+  }
+
+  friendlyRecoveryPreview() {
+    if (this.result || this.enemyTurn) return [];
+    return [...this.#recoveryPlan('friendly', this.funds.friendly + this.incomeFor('friendly'))];
+  }
+
+  *#recoveryPlan(side, funds) {
+    const units = side === 'friendly' ? this.friendlyUnits : this.enemyUnits;
+    for (const unit of units) {
+      if (!deployed(unit) || unit.hp >= this.maxHP) continue;
+      const facility = this.facilityAt(unit.x, unit.y);
+      if (!this.#canRecover(unit, side, facility)) continue;
+      // Use the same roster order and shared budget for the preview and actual repairs.
+      const amount = this.#affordableRecovery(unit, side, funds, facility);
+      const cost = amount * repairCostPerHP(unit.type, facility);
+      funds -= cost;
+      yield {unit, facility, amount, cost};
     }
   }
 

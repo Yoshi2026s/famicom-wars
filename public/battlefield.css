@@ -895,6 +895,13 @@ html.move-staged .orders-actions, html.move-staged .detail-open { visibility: hi
 #menu-surrender { margin-top: 10px; }
 .game-menu form button { width: 100%; min-height: 48px; margin: 0; }
 .menu-confirm p { margin: 0 0 4px; line-height: 1.5; }
+.recovery-forecast {
+  padding: 4px 8px;
+  border-inline-start: 3px solid #4f8273;
+  border-radius: 3px;
+  background: #e7f0e8;
+  color: #284f45;
+}
 .menu-confirm-review:not([hidden]) { display: block; width: 100%; min-height: 48px; margin: 10px 0 0; }
 .menu-confirm-buttons { display: flex; gap: 16px; margin-top: 14px; }
 .menu-confirm-buttons button { flex: 1; margin: 0; min-height: 52px; padding-inline: 6px; justify-content: center; text-align: center; }

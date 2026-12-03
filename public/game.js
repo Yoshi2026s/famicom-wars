@@ -138,10 +138,12 @@ const menuSurrender = document.getElementById('menu-surrender');
 const menuConfirm = document.getElementById('menu-confirm');
 const menuConfirmTitle = document.getElementById('menu-confirm-title');
 const menuConfirmText = document.getElementById('menu-confirm-text');
+const menuConfirmRecovery = document.getElementById('menu-confirm-recovery');
 const menuConfirmOk = document.getElementById('menu-confirm-ok');
 const menuConfirmReview = document.getElementById('menu-confirm-review');
 const moveConfirmRoute = document.getElementById('move-confirm-route');
 const moveConfirmHint = document.getElementById('move-confirm-hint');
+const moveConfirmRecovery = document.getElementById('move-confirm-recovery');
 const moveCommit = document.getElementById('move-commit');
 const moveCancel = document.getElementById('move-cancel');
 const detailOpeners = [document.getElementById('field-detail'), document.getElementById('panel-detail')];
@@ -1906,6 +1908,12 @@ function renderMoveConfirm(waiting) {
   const hint = [capture, nextAction].filter(Boolean).join(' ／ ');
   moveConfirmHint.textContent = hint;
   moveConfirmHint.hidden = !hint;
+  const repair = unit.hp < game.maxHP ? game.friendlyRecoveryPreview().find(entry => entry.unit === unit) : null;
+  const recovery = repair ? (repair.amount
+    ? `次のターンの回復見込み　${unit.hp} → ${unit.hp + repair.amount} HP（費用 ${currency.format(repair.cost)}）`
+    : '次のターンの回復見込み　資金不足') : '';
+  moveConfirmRecovery.textContent = recovery;
+  moveConfirmRecovery.hidden = !recovery;
   moveCommit.textContent = capture ? '占領して確定' : '移動を確定';
 }
 
@@ -1972,8 +1980,14 @@ endTurn.addEventListener('click', (event) => {
   const ready = actionableUnits().length;
   const note = !game.friendlyUnits.length ? '味方部隊をまだ生産していません。生産せずに敵の手番へ進みます。'
     : ready ? `まだ行動できる部隊が${ready}部隊あります。終了すると敵の手番になります。` : '終了すると敵の手番になります。';
+  const repairs = game.friendlyRecoveryPreview();
+  const funded = repairs.filter(entry => entry.amount > 0);
+  const hp = funded.reduce((total, entry) => total + entry.amount, 0);
+  const cost = funded.reduce((total, entry) => total + entry.cost, 0);
+  const recovery = funded.length ? `次のターンの回復見込み　${funded.length}部隊・合計 +${hp} HP（費用 ${currency.format(cost)}）`
+    : repairs.length ? '次のターンの回復見込み　資金不足' : '';
   combatAudio.cue('open');
-  confirmMenu(endTurn, 'ターンを終了しますか？', note, 'ターン終了', finishTurn, false, ready > 0);
+  confirmMenu(endTurn, 'ターンを終了しますか？', note, 'ターン終了', finishTurn, false, {reviewAvailable: ready > 0, recovery});
 });
 function finishTurn() {
   if (inputBlocked() || !game.beginEnemyTurn()) return;
@@ -2707,9 +2721,11 @@ document.getElementById('menu-open').addEventListener('click', () => {
   combatAudio.cue('open');
   gameMenu.showModal();
 });
-function confirmMenu(opener, title, text, label, action, danger = true, reviewAvailable = false) {
+function confirmMenu(opener, title, text, label, action, danger = true, {reviewAvailable = false, recovery = ''} = {}) {
   menuConfirmTitle.textContent = title;
   menuConfirmText.textContent = text;
+  menuConfirmRecovery.textContent = recovery;
+  menuConfirmRecovery.hidden = !recovery;
   menuConfirmOk.textContent = label;
   menuConfirmOk.classList.toggle('danger', danger);
   menuConfirmReview.hidden = !reviewAvailable;

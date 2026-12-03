@@ -123,3 +123,44 @@ test('自軍工場ではHPが最大値まで回復し、敵工場の車両や撃
   assert.deepEqual(game.facilityHealing, [{side: 'friendly', unit: '偵察車', amount: 1, facility: 'factory', cost: 250}]);
   assert.deepEqual(game.funds, {friendly: 5250, enemy: 5500});
 });
+
+function repairFixture(friendlyUnits) {
+  const snapshot = new BattleMap('coastal').crossingSnapshot();
+  const unit = ([type, x, y, hp]) => ({type, x, y, hp, readyTurn: 1, moved: false, attacked: false});
+  const game = BattleMap.fromCrossingSnapshot({...snapshot, friendlyUnits: friendlyUnits.map(unit),
+    enemyUnits: [unit(['tank', 21, 8, 10])]});
+  assert.ok(game);
+  return game;
+}
+
+test('仮移動先の回復見込みは自軍の対応施設だけを対象にし、移動取消で元に戻る', () => {
+  const game = repairFixture([['tank', 4, 9, 6], ['fighter', 4, 8, 9]]);
+  const [tank] = game.friendlyUnits;
+  game.choose(tank.x, tank.y);
+  const before = game.crossingSnapshot();
+  assert.deepEqual(game.friendlyRecoveryPreview(), []);
+  assert.ok(game.stageMove(4, 11));
+  const [estimate] = game.friendlyRecoveryPreview();
+  assert.deepEqual(estimate, {unit: tank, facility: game.facilityAt(4, 11), amount: 2, cost: 800});
+  assert.deepEqual(game.crossingSnapshot(), before);
+  assert.ok(game.cancelMove());
+  assert.deepEqual(game.friendlyRecoveryPreview(), []);
+});
+
+test('回復見込みは次の収入と共通の予算を使い、資金不足時も実際の回復額と一致する', () => {
+  const game = repairFixture([['heavytank', 3, 9, 6], ['fighter', 5, 6, 6]]);
+  for (const site of game.sites.filter(site => site.owner === 'friendly' && game.facilityIncome(site))) {
+    site.owner = 'neutral';
+  }
+  game.funds.friendly = 0;
+  assert.equal(game.incomeFor('friendly'), 1000);
+  const before = game.crossingSnapshot();
+  assert.deepEqual(game.friendlyRecoveryPreview().map(({unit, amount, cost}) => [unit.type.id, amount, cost]),
+    [['heavytank', 1, 800], ['fighter', 0, 0]]);
+  assert.deepEqual(game.crossingSnapshot(), before);
+  game.endTurn();
+  assert.equal(game.funds.friendly, 200);
+  assert.deepEqual(game.friendlyUnits.map(unit => unit.hp), [7, 6]);
+  assert.deepEqual(game.facilityHealing.filter(entry => entry.side === 'friendly').map(({amount, cost}) => [amount, cost]),
+    [[1, 800]]);
+});
