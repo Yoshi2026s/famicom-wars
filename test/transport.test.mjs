@@ -302,3 +302,92 @@ test('敵航空機が輸送艦を脅かすと哨戒艇がいても対空護衛�
   assert.equal(game.produceEnemyUnit(order).readyTurn, game.turn + 1);
   assert.equal(game.funds.enemy, 0);
 });
+
+function islandPortSnapshot(eastOwner, westOwner = 'neutral') {
+  const game = BattleMap.newMatch('coastal', 1);
+  const snapshot = game.crossingSnapshot();
+  game.sites.forEach((site, index) => {
+    if (site.island) snapshot.sites[index].owner = site.x > game.width / 2 ? eastOwner : westOwner;
+  });
+  snapshot.activeUnit = 0;
+  return snapshot;
+}
+
+test('CPUは別の離島を奪うより敵兵が迫る自軍港への増援を優先し、港を空けて上陸する', () => {
+  const snapshot = islandPortSnapshot('enemy', 'friendly');
+  snapshot.friendlyUnits = [savedUnit('infantry', 24, 28), savedUnit('helicopter', 23, 27)];
+  snapshot.enemyUnits = [savedUnit('landingcraft', 25, 29), savedUnit('infantry', 31, 24, {carriedBy: 0})];
+  const game = BattleMap.fromCrossingSnapshot(snapshot);
+  assert.ok(game.beginEnemyTurn());
+  const action = game.prepareEnemyAction();
+  const port = game.facilityAt(23, 28);
+  assert.deepEqual(action.islandOrder, {kind: 'defend', port});
+  assert.equal(action.transport.kind, 'unload');
+  const {x, y} = action.transport.landing;
+  assert.ok(x > game.width / 2 && Math.abs(x - port.x) + Math.abs(y - port.y) <= 3);
+  assert.notEqual(game.facilityAt(x, y), port);
+  assert.deepEqual(roundTrip(game).prepareEnemyAction(), action);
+  game.resolveEnemyAction(action);
+  assert.equal(game.enemyAt(x, y), action.transport.passenger);
+  assert.equal(game.enemyAt(port.x, port.y), undefined);
+  assert.equal(game.friendlyAt(port.x, port.y), undefined);
+});
+
+test('艦砲と航空援護に続いて上陸し、歩兵が敵軍の占領した離島港を奪還する', () => {
+  const snapshot = islandPortSnapshot('friendly');
+  const {x, y} = BattleMap.newMatch('coastal', 1).headquarters.friendly;
+  snapshot.friendlyUnits = [savedUnit('infantry', x, y), savedUnit('infantry', 23, 28, {hp: 2}), savedUnit('helicopter', 24, 27)];
+  snapshot.enemyUnits = [savedUnit('landingcraft', 24, 29), savedUnit('infantry', 31, 24, {carriedBy: 0}),
+    savedUnit('destroyer', 25, 29), savedUnit('fighter', 24, 26)];
+  const game = BattleMap.fromCrossingSnapshot(snapshot);
+  const port = game.facilityAt(23, 28);
+  game.random = () => .5;
+  assert.ok(game.beginEnemyTurn());
+  for (const [type, target] of [['destroyer', 'infantry'], ['fighter', 'helicopter'], ['landingcraft', undefined]]) {
+    const action = game.prepareEnemyAction();
+    assert.deepEqual([action.enemy.type.id, action.friendly?.type.id], [type, target]);
+    assert.deepEqual(action.islandOrder, {kind: 'retake', port});
+    if (type === 'landingcraft') assert.equal(action.transport.kind, 'unload');
+    game.resolveEnemyAction(action);
+  }
+  game.finishEnemyTurn();
+  assert.equal(port.owner, 'friendly');
+  for (let i = 0; i < 2; i++) {
+    assert.ok(game.beginEnemyTurn());
+    for (let action; (action = game.prepareEnemyAction());) {
+      if (action.enemy.type.id === 'infantry' && action.to.x === port.x && action.to.y === port.y) {
+        assert.deepEqual(action.islandOrder, {kind: 'retake', port});
+        assert.deepEqual(roundTrip(game).prepareEnemyAction(), action);
+      }
+      game.resolveEnemyAction(action);
+    }
+    if (i === 0) {
+      assert.equal(game.enemyActions.find(entry => entry.facility === 'port')?.enemy, '歩兵');
+      assert.equal(port.owner, 'enemy');
+    }
+    game.finishEnemyTurn();
+  }
+  assert.equal(game.enemyAt(port.x, port.y), undefined);
+  assert.ok(game.enemyUnits.some(unit => unit.name === '歩兵' && !unit.carrier && unit.hp
+    && Math.abs(unit.x - port.x) + Math.abs(unit.y - port.y) <= 2));
+});
+
+test('航空部隊に脅かされている自軍の離島港から対空艦を増援する', () => {
+  const snapshot = islandPortSnapshot('enemy');
+  snapshot.friendlyUnits = [savedUnit('helicopter', 24, 27)];
+  snapshot.enemyUnits = [savedUnit('patrol', 26, 29), savedUnit('infantry', 30, 24), savedUnit('infantry', 32, 23)];
+  snapshot.funds.enemy = 6500;
+  snapshot.nextEnemy = 0;
+  snapshot.enemyActions = ['哨戒艇', '歩兵', '歩兵 2'].map((enemy, index) => {
+    const {x, y} = snapshot.enemyUnits[index];
+    return {enemy, from: {x, y}, to: {x, y}, captured: false, cityCaptured: false, factoryCaptured: false};
+  });
+  const game = BattleMap.fromCrossingSnapshot(snapshot);
+  const port = game.facilityAt(23, 28);
+  const order = game.planEnemyProduction();
+  assert.equal(order.factory, port);
+  assert.equal(order.type.id, 'destroyer');
+  assert.equal(order.islandOrder.kind, 'defend');
+  assert.equal(game.produceEnemyUnit(order).readyTurn, game.turn + 1);
+  assert.equal(game.funds.enemy, 0);
+});
