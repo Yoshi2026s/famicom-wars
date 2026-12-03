@@ -106,13 +106,13 @@ function checkDepot(game, depot) {
     {side: 'friendly', unit: 'fighter', amount: 2, facility: 'depot', cost: 2 * Math.ceil(7500 / 20)});
 }
 
-test('拡大したマップは生成が速く、新しい地形と施設を含んでも左右対称で公平', () => {
+test('拡大したマップは生成が速く、新しい地形と施設を含んでも回転対称で公平', () => {
   const started = performance.now();
   let withDepot = 0;
   for (let seed = 1; seed <= 80; seed++) {
     const map = generator.generateMap(seed);
     assert.equal(generator.validateGeneratedMap(map), true);
-    for (const row of map.terrain) assert.equal([...row].reverse().join(''), row);
+    map.terrain.forEach((row, y) => assert.equal([...row].reverse().join(''), map.terrain[map.height - 1 - y]));
     if (map.sites.some(site => site.kind === 'depot')) withDepot++;
     assert.equal(map.sites.filter(site => site.kind === 'oilfield').length, 2);
   }
