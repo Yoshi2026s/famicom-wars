@@ -37,8 +37,8 @@ const portraitMode = (() => {
       if (!notice.open) notice.showModal();
       document.documentElement.classList.add('portrait-blocked');
     } else {
-      if (notice.open) notice.close();
       document.documentElement.classList.remove('portrait-blocked');
+      if (notice.open) notice.close();
     }
     document.documentElement.classList.toggle('timers-held', holding);
     if (!holding) {

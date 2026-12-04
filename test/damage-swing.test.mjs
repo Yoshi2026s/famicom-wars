@@ -67,6 +67,29 @@ test('攻撃の予告とCPUの行動計画では乱数を使わない', () => {
   for (const enemy of game.enemyUnits) game.planEnemyAction(enemy);
 });
 
+test('平均では撃破できても低いダメージで生き残る相手には反撃の可能性を示す', () => {
+  const game = new BattleMap();
+  const actor = unit(game, 'scout');
+  const target = game.enemyUnits.find(unit => unit.type.id === 'scout');
+  Object.assign(actor, {x: 10, y: 1});
+  Object.assign(target, {x: 11, y: 1, hp: 2});
+  game.choose(actor.x, actor.y);
+  const certain = game.previewAttack(target);
+  assert.equal(certain[0].counterIfSurvives, undefined);
+  assert.equal(certain.length, 1);
+
+  target.hp = 3;
+  const before = game.crossingSnapshot();
+  const uncertain = game.previewAttack(target);
+  assert.equal(uncertain.length, 1);
+  assert.deepEqual(uncertain[0].range, [2, 3]);
+  assert.equal(uncertain[0].counterIfSurvives, true);
+  assert.deepEqual(game.crossingSnapshot(), before);
+  game.random = () => 0;
+  const strikes = game.choose(target.x, target.y);
+  assert.deepEqual(strikes.map(({attacker}) => attacker), ['player', 'enemy']);
+});
+
 const type = (game, id) => game.unitTypes.find(unit => unit.id === id);
 
 test('歩兵はHP10でも重戦車・戦艦などの重装甲にはダメージ0か1しか与えられない', () => {

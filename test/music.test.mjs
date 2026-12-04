@@ -133,6 +133,35 @@ test('タイトル画面ではタイトル曲がループし、閉じるとマ�
   assert.equal(player.currentTime, 7);
 });
 
+test('1曲の再生に失敗してもシーンが変わると他のBGMが流れる', async () => {
+  let titleAvailable = false;
+  const page = audioPage(undefined, {
+    fetch: async () => ({ok: false}),
+    async play(player) {
+      if (player.src.includes('bgm-title') && !titleAvailable) {
+        throw Object.assign(new Error(), {name: 'NotSupportedError'});
+      }
+      player.paused = false;
+    },
+  });
+  page.music.setScene('title');
+  page.unlock();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(page.button.label.textContent, '再生不可');
+  assert.equal(page.button.disabled, true);
+
+  page.music.setScene('map');
+  assert.equal(page.track(), 'map');
+  assert.equal(page.player.paused, false);
+  assert.equal(page.button.label.textContent, 'ON');
+  assert.equal(page.button.disabled, false);
+
+  titleAvailable = true;
+  page.music.setScene('title');
+  assert.equal(page.track(), 'title');
+  assert.equal(page.player.paused, false);
+});
+
 test('ファンファーレの間だけBGMの音量を下げる', () => {
   const page = audioPage();
   const before = page.player.volume;

@@ -37,12 +37,20 @@ const music = (() => {
     }
   }
 
+  function sceneTrack() {
+    return turn === 'enemy' && (scene === 'map' || scene === 'battle') ? `enemy-${scene}` : scene;
+  }
+
   function updatePlayback() {
+    const track = sceneTrack();
+    if (unavailable && loadedTrack !== track) {
+      unavailable = false;
+      updateButtons();
+    }
     if (unavailable || !enabled || !interacted || document.hidden || orientationBlocked) {
       player.pause();
       return;
     }
-    const track = turn === 'enemy' && (scene === 'map' || scene === 'battle') ? `enemy-${scene}` : scene;
     if (loadedTrack !== track) {
       player.loop = scene === 'map' || scene === 'battle' || scene === 'title';
       player.src = sources[track];
@@ -73,6 +81,7 @@ const music = (() => {
       .then((audio) => { sources[track] = URL.createObjectURL(audio); })
       .catch(() => {
         // The player can still request the original URL when the scene opens.
+        downloads.delete(track);
       });
     downloads.set(track, download);
     return download;
@@ -82,7 +91,8 @@ const music = (() => {
     const requestedTrack = loadedTrack;
     const requestedSource = player.src;
     player.play().catch(async (error) => {
-      if (requestedTrack !== loadedTrack || requestedSource !== player.src || error.name !== 'NotSupportedError') return;
+      if (requestedTrack !== loadedTrack || requestedTrack !== sceneTrack()
+        || requestedSource !== player.src || error.name !== 'NotSupportedError') return;
       if (requestedSource === sources[requestedTrack] && requestedSource.startsWith('blob:')) {
         sources[requestedTrack] = tracks[requestedTrack];
         URL.revokeObjectURL(requestedSource);
@@ -91,7 +101,7 @@ const music = (() => {
         return;
       }
       await prefetch(requestedTrack);
-      if (requestedTrack !== loadedTrack || requestedSource !== player.src) return;
+      if (requestedTrack !== loadedTrack || requestedTrack !== sceneTrack() || requestedSource !== player.src) return;
       // A full download can recover when the browser rejects a partial media response.
       if (sources[requestedTrack].startsWith('blob:')) {
         loadedTrack = undefined;
