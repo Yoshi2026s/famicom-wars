@@ -144,6 +144,8 @@ const menuConfirmText = document.getElementById('menu-confirm-text');
 const menuConfirmRecovery = document.getElementById('menu-confirm-recovery');
 const menuConfirmOk = document.getElementById('menu-confirm-ok');
 const menuConfirmReview = document.getElementById('menu-confirm-review');
+const menuConfirmProduction = document.getElementById('menu-confirm-production');
+const menuConfirmProductionCount = document.getElementById('menu-confirm-production-count');
 const moveConfirmRoute = document.getElementById('move-confirm-route');
 const moveConfirmCost = document.getElementById('move-confirm-cost');
 const moveConfirmOverview = document.getElementById('move-confirm-overview');
@@ -2039,6 +2041,7 @@ actionDialog.addEventListener('close', () => {
 endTurn.addEventListener('click', (event) => {
   if (event.detail > 1 || inputBlocked()) return;
   const ready = actionableUnits().length;
+  const productionReady = game.productionSites.filter(site => game.productionStatus(site) === 'ready').length;
   const note = !game.friendlyUnits.length ? '味方部隊をまだ生産していません。生産せずに敵の手番へ進みます。'
     : ready ? `まだ行動できる部隊が${ready}部隊あります。終了すると敵の手番になります。` : '終了すると敵の手番になります。';
   const repairs = game.friendlyRecoveryPreview();
@@ -2048,7 +2051,7 @@ endTurn.addEventListener('click', (event) => {
   const recovery = funded.length ? `次のターンの回復見込み　${funded.length}部隊・合計 +${hp} HP（費用 ${currency.format(cost)}）`
     : repairs.length ? '次のターンの回復見込み　資金不足' : '';
   combatAudio.cue('open');
-  confirmMenu(endTurn, 'ターンを終了しますか？', note, 'ターン終了', finishTurn, false, {reviewAvailable: ready > 0, recovery});
+  confirmMenu(endTurn, 'ターンを終了しますか？', note, 'ターン終了', finishTurn, false, {reviewAvailable: ready > 0, productionReady, recovery});
 });
 function finishTurn() {
   if (inputBlocked() || !game.beginEnemyTurn()) return;
@@ -2788,7 +2791,7 @@ document.getElementById('menu-open').addEventListener('click', () => {
   combatAudio.cue('open');
   gameMenu.showModal();
 });
-function confirmMenu(opener, title, text, label, action, danger = true, {reviewAvailable = false, recovery = ''} = {}) {
+function confirmMenu(opener, title, text, label, action, danger = true, {reviewAvailable = false, productionReady = 0, recovery = ''} = {}) {
   menuConfirmTitle.textContent = title;
   menuConfirmText.textContent = text;
   menuConfirmRecovery.textContent = recovery;
@@ -2796,6 +2799,8 @@ function confirmMenu(opener, title, text, label, action, danger = true, {reviewA
   menuConfirmOk.textContent = label;
   menuConfirmOk.classList.toggle('danger', danger);
   menuConfirmReview.hidden = !reviewAvailable;
+  menuConfirmProduction.hidden = !productionReady || !canOpenProductionDialog;
+  menuConfirmProductionCount.textContent = productionReady ? `${productionReady}施設` : '';
   menuConfirmAction = action;
   // Touching a button in Safari may leave focus on its dialog. Give Escape a precise return target.
   opener.focus({preventScroll: true});
@@ -2811,6 +2816,14 @@ menuConfirmReview.addEventListener('click', () => {
   menuConfirm.close();
   selectFriendlyUnit(unit);
   friendlyTile().focus({preventScroll: true});
+});
+menuConfirmProduction.addEventListener('click', event => {
+  if (!menuConfirm.open || menuConfirmProduction.hidden || inputBlocked()) return;
+  menuConfirmAction = null;
+  menuConfirm.close();
+  clearMapDetails();
+  endTurn.focus({preventScroll: true});
+  openProduction(event);
 });
 menuConfirm.addEventListener('close', () => {
   if (menuConfirm.open) return;
