@@ -77,6 +77,9 @@ body:has(dialog[open]) .map-speech { visibility: hidden; }
   [data-mobile-field] .map-speech-name { display: none; }
   [data-mobile-field] .map-speech-quote { font-size: 12px; }
 }
+@media (max-height: 610px) {
+  [data-mobile-field] .map-panel:has(> .move-confirm:not([hidden])) .map-speech { visibility: hidden; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .map-speech:not([hidden]) { animation: map-speech-in .16s ease-out; }
   @keyframes map-speech-in { from { opacity: 0; translate: 0 3px; } }

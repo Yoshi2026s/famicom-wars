@@ -84,6 +84,7 @@ const canOpenProductionDialog = typeof productionDialog.showModal === 'function'
 const compactControls = window.matchMedia('(max-width: 720px)');
 const productionCatalog = document.querySelector('.production-choices');
 const guide = document.getElementById('guide');
+const guideSaveError = document.getElementById('guide-save-error');
 const productionStatus = document.getElementById('production-status');
 const productionReadyCount = document.getElementById('production-ready-count');
 const productionLaunchCount = document.getElementById('production-launch-count');
@@ -331,12 +332,24 @@ function renderTileDetails() {
   displayedTile = cell;
 }
 
+function capturePointsFor(site, unit) {
+  const progress = game.captureProgress(site);
+  return progress?.side === 'friendly' && progress.unit === unit.name ? progress.points : game.maxHP;
+}
+
+function stagedCaptureWins() {
+  const unit = game.stagedMove?.unit;
+  if (!unit || game.headquartersAt(unit.x, unit.y) !== 'enemy') return false;
+  if (!game.scenario) return capturesSites(unit.type);
+  const site = game.facilityAt(unit.x, unit.y);
+  return game.canCaptureSite(unit.type, site) && capturePointsFor(site, unit) <= unit.hp;
+}
+
 // Describes the next capture step on a site (10 points; each step removes the unit's HP).
 function captureForecast(site, unit) {
   const name = site.kind === 'headquarters' ? '敵本拠地' : facilityNames[site.kind];
   if (!game.scenario) return site.kind === 'headquarters' ? '敵本拠地を占領すると勝利' : `${name}を占領`;
-  const progress = game.captureProgress(site);
-  const current = progress?.side === 'friendly' && progress.unit === unit.name ? progress.points : game.maxHP;
+  const current = capturePointsFor(site, unit);
   const after = Math.max(0, current - unit.hp);
   if (after > 0) return `${name}の占領 残り${current}→${after}（あと${Math.ceil(after / unit.hp)}回）`;
   return site.kind === 'headquarters' ? '敵本拠地を占領して勝利' : `${name}を占領`;
@@ -607,17 +620,18 @@ function renderProduction() {
     insufficient: '生産に必要な資金が足りません。',
     limit: `出撃できる上限（${fleetLimit}部隊）に達しました。`,
   };
-  const note = labels[status];
+  const note = game.stagedMove ? '生産するには、先に移動を確定またはキャンセルしてください。' : labels[status];
   if (productionStatus.textContent !== note) productionStatus.textContent = note;
   document.getElementById('production-funds').textContent = currency.format(game.funds.friendly);
   const choices = game.productionChoices(selectedFactory);
   const available = new Set(choices.map(type => type.id));
+  const buyingLocked = inputBlocked();
   productionTraits.hidden = !choices.some(type => type.trait);
   for (const button of productionCatalog.children) {
     button.hidden = !available.has(button.dataset.produce);
     if (button.hidden) continue;
     const shortfall = game.productionCost(button.dataset.produce) - game.funds.friendly;
-    const canBuy = status === 'ready' && shortfall <= 0 && !movingFriendly;
+    const canBuy = status === 'ready' && shortfall <= 0 && !buyingLocked;
     const shortage = button.querySelector('.production-shortage');
     const showShortage = shortfall > 0 && (status === 'ready' || status === 'insufficient');
     setHidden(shortage, !showShortage);
@@ -912,10 +926,12 @@ function render() {
   const waiting = waitingForEnemy();
   const result = movingFriendly ? null : game.result;
   const ordersLocked = waiting || Boolean(movingFriendly);
+  const winningMove = stagedCaptureWins();
+  const canAttack = !winningMove && game.canAttack;
   const available = new Map(game.friendlyUnits.map(unit => [unit, ordersLocked ? null : game.availableOrder(unit)]));
   const ready = game.friendlyUnits.filter(unit => available.get(unit));
   const canUnloadHere = game.moved && game.canUnload(game.activeUnit);
-  const spent = !game.canMove && !game.canAttack && !canUnloadHere;
+  const spent = !game.canMove && !canAttack && !canUnloadHere;
   const lost = game.result === 'defeat';
   const shownUnit = movingFriendly?.unit ?? game.activeUnit;
   const friendlyName = '味方' + shownUnit.name;
@@ -990,7 +1006,7 @@ function render() {
     const enemy = enemyAt.get(index);
     const action = friendly ? friendlyAction(friendly, available.get(friendly)) : enemy ? enemyAction(enemy) : '';
     const actionInfo = unitActions[action];
-    const target = !ordersLocked && !unloadingOrder && enemy && game.canUnitAttack(game.activeUnit, enemy);
+    const target = !ordersLocked && !winningMove && !unloadingOrder && enemy && game.canUnitAttack(game.activeUnit, enemy);
     const key = `${x},${y}`;
     const reachable = movementTargets.has(key);
     const nextMove = Boolean(detailReach?.move.has(key));
@@ -1105,7 +1121,7 @@ function render() {
   const state = document.getElementById('state');
   const message = document.getElementById('message');
   state.classList.toggle('spent', spent);
-  state.classList.toggle('attack-ready', !ordersLocked && game.canAttack);
+  state.classList.toggle('attack-ready', !ordersLocked && canAttack);
   endTurn.setAttribute('aria-disabled', String(ordersLocked));
   productionLaunch.setAttribute('aria-disabled', String(ordersLocked));
   document.getElementById('help').setAttribute('aria-disabled', String(ordersLocked));
@@ -1118,7 +1134,7 @@ function render() {
   setHidden(replay, !result);
   renderBattleStatus();
   renderUnitDetail(detailReach);
-  renderMoveConfirm(waiting);
+  renderMoveConfirm(waiting, winningMove);
   renderTileDetails();
   for (const opener of detailOpeners) setHidden(opener, noUnit || Boolean(result) || waiting);
   if (movingFriendly) {
@@ -1142,6 +1158,9 @@ function render() {
     message.textContent = canOpenProductionDialog
       ? '部隊がまだいません。「生産」の印がある本拠地・工場などを選んで部隊を生産してください。'
       : '部隊がまだいません。「ユニット生産」で部隊を生産してください。';
+  } else if (winningMove) {
+    state.textContent = '占領で勝利';
+    message.textContent = '「占領して勝利」を選ぶと対戦が終わります。';
   } else if (game.activeUnit.readyTurn > game.turn) {
     state.textContent = '生産直後';
     message.textContent = `${friendlyName}は次のターンから操作できます。`;
@@ -1166,7 +1185,7 @@ function render() {
     state.textContent = game.canAttack ? '攻撃可能' : `${site}占領`;
     message.textContent = `${site}を占領しました。${update}`
       + (game.canAttack ? '印のある敵を攻撃できます。' : '');
-  } else if (game.canAttack) {
+  } else if (canAttack) {
     state.textContent = '攻撃可能';
     const targets = game.enemyUnits.filter(enemy => game.canUnitAttack(game.activeUnit, enemy));
     const target = targets.length === 1 ? `敵${targets[0].name}` : '印のある敵';
@@ -1192,7 +1211,7 @@ function render() {
     message.textContent = `ターン ${game.turn}。動かす部隊を選んでください。`;
   }
   const inspection = inspectedCell && !waiting && !game.result ? `マス情報：${placeName(inspectedCell.x, inspectedCell.y)}` : '';
-  if (inspection) message.textContent = inspection;
+  if (inspection && !winningMove) message.textContent = inspection;
   if (mobileField) {
     let summary = noUnit ? '「ユニット生産」で最初の部隊を選べます' : `${shownUnit.name}（${position}） · HP ${shownUnit.hp} · ${state.textContent}`;
     if (waiting) summary = actingEnemy ? `敵${actingEnemy.name}が行動中` : state.textContent;
@@ -1212,12 +1231,16 @@ function render() {
 function renderBattleStatus() {
   const report = document.getElementById('enemy-report');
   const lines = game.enemyActions.map(({enemy, friendly, from, to, captured, cityCaptured, factoryCaptured, facility, capturing, points, transport}) => {
-    if (transport?.kind === 'board') return `敵${enemy}が${transport.unit}に搭乗`;
-    if (transport?.kind === 'unload') return `敵${enemy}が${transport.unit}を降ろした`;
+    const moved = from.x !== to.x || from.y !== to.y;
+    if (transport?.kind === 'board') return `敵${enemy}が${moved ? '移動して' : ''}${transport.unit}に搭乗`;
+    if (transport?.kind === 'unload') {
+      const transfer = moved ? `${placeName(to.x, to.y)}へ移動して` : '';
+      return `敵${enemy}が${transfer}${transport.unit}を降ろした`;
+    }
     const site = captured ? 'headquarters' : facility ?? (cityCaptured ? 'city' : factoryCaptured ? 'factory' : null);
     const capture = site ? `${facilityNames[site]}を占領`
       : capturing ? `${facilityNames[capturing]}を占領中（残り${points}）` : '';
-    if (from.x === to.x && from.y === to.y) {
+    if (!moved) {
       return `敵${enemy}が${friendly ? `味方${friendly}を攻撃` : capture || '待機'}`;
     }
     const attack = friendly ? `、味方${friendly}を攻撃` : '';
@@ -1363,12 +1386,13 @@ function drawOverview() {
   const reach = inspected && game.unitReach(inspected);
   const legend = document.getElementById('overview-unit-range');
   legend.hidden = !inspected;
+  document.getElementById('overview-range-note').hidden = !reach?.attack.size;
   if (inspected) {
     document.getElementById('overview-unit-name').textContent = inspected.name;
     document.getElementById('overview-unit-range-label').textContent = `次回移動 ${reach.move.size}マス`;
     const attackLegend = document.getElementById('overview-attack-legend');
     attackLegend.hidden = !reach.attack.size;
-    if (reach.attack.size) attackLegend.lastElementChild.textContent = `攻撃範囲 ${reach.attack.size}マス`;
+    if (reach.attack.size) attackLegend.lastElementChild.textContent = `射程の目安 ${reach.attack.size}マス`;
   }
   for (const label of fieldOverview.querySelectorAll('[data-overview-terrain]')) {
     label.hidden = !cells.some(cell => cell.terrain.id === label.dataset.overviewTerrain);
@@ -1417,8 +1441,18 @@ function drawOverview() {
   overviewLocation.hidden = true;
 }
 
+function overviewCursorStart() {
+  const unit = overviewUnit() ?? overviewMove()?.unit;
+  if (unit) return unit;
+  const {left, top, right, bottom} = overviewViewport();
+  return {
+    x: Math.min(game.width - 1, Math.floor((left + right) / 2 * game.width)),
+    y: Math.min(game.height - 1, Math.floor((top + bottom) / 2 * game.height)),
+  };
+}
+
 function moveOverviewCursor(dx, dy) {
-  const origin = overviewCursor ?? overviewUnit() ?? game.activeUnit;
+  const origin = overviewCursor ?? overviewCursorStart();
   const x = Math.max(0, Math.min(game.width - 1, origin.x + dx));
   const y = Math.max(0, Math.min(game.height - 1, origin.y + dy));
   if (overviewCursor) overviewGrid.children[overviewCursor.y * game.width + overviewCursor.x].removeAttribute('data-cursor');
@@ -1428,18 +1462,25 @@ function moveOverviewCursor(dx, dy) {
   overviewLocation.textContent = `${placeName(x, y)} · ${x + 1}列 ${y + 1}行`;
 }
 
-function updateOverviewWindow() {
-  if (!fieldOverview.open || portraitMode.blocked) return;
+function overviewViewport() {
   const viewport = mapSurround.getBoundingClientRect();
   const map = board.getBoundingClientRect();
-  const left = Math.max(0, viewport.left - map.left);
-  const top = Math.max(0, viewport.top - map.top);
-  const right = Math.min(map.width, viewport.left + mapSurround.clientWidth - map.left);
-  const bottom = Math.min(map.height, viewport.top + mapSurround.clientHeight - map.top);
-  overviewWindow.style.left = `${left / map.width * 100}%`;
-  overviewWindow.style.top = `${top / map.height * 100}%`;
-  overviewWindow.style.width = `${(right - left) / map.width * 100}%`;
-  overviewWindow.style.height = `${(bottom - top) / map.height * 100}%`;
+  const left = viewport.left + mapSurround.clientLeft - map.left;
+  const top = viewport.top + mapSurround.clientTop - map.top;
+  const fraction = (offset, size) => Math.max(0, Math.min(1, offset / (size || 1)));
+  return {
+    left: fraction(left, map.width), top: fraction(top, map.height),
+    right: fraction(left + mapSurround.clientWidth, map.width), bottom: fraction(top + mapSurround.clientHeight, map.height),
+  };
+}
+
+function updateOverviewWindow() {
+  if (!fieldOverview.open || portraitMode.blocked) return;
+  const {left, top, right, bottom} = overviewViewport();
+  overviewWindow.style.left = `${left * 100}%`;
+  overviewWindow.style.top = `${top * 100}%`;
+  overviewWindow.style.width = `${(right - left) * 100}%`;
+  overviewWindow.style.height = `${(bottom - top) * 100}%`;
 }
 
 function jumpToFieldLocation({x, y}) {
@@ -1498,7 +1539,7 @@ board.addEventListener('click', (event) => {
   const {x, y, factory} = cell;
   if (game.stagedMove) {
     const enemy = game.enemyAt(x, y);
-    if (enemy && game.canUnitAttack(game.activeUnit, enemy)) {
+    if (enemy && !stagedCaptureWins() && game.canUnitAttack(game.activeUnit, enemy)) {
       inspectedCell = cell;
       previewAction(cell, event);
     }
@@ -1864,7 +1905,9 @@ function previewAction(cell, opener) {
     actionSummary.textContent = `${unit.name} → 敵${enemy.name}`;
     // Real hits swing a little, so show the HP the target could end on (high damage leaves the lower HP).
     const after = (hp, {range: [low, high]}) => low === high ? `${hp - low}` : `${hp - high}〜${hp - low}`;
-    const reply = counter ? `反撃で味方 HP ${unit.hp} → ${after(unit.hp, counter)}` : '反撃なし';
+    const reply = counter
+      ? `${hit.range[1] >= enemy.hp ? '敵が生き残った場合の' : ''}反撃の目安　味方 HP ${unit.hp} → ${after(unit.hp, counter)}`
+      : hit.counterIfSurvives ? '敵が生き残ると反撃あり' : '反撃なし';
     const critical = hit.canCritical ? '（特効：クリティカルあり）' : '';
     actionDetail.textContent = `戦力 ${Math.round(unit.hp / game.maxHP * 100)}% ／ 敵 HP ${enemy.hp} → ${after(enemy.hp, hit)}${critical} ／ ${reply}`;
   } else {
@@ -1907,7 +1950,7 @@ actionConfirm.addEventListener('click', (event) => {
   }
   const route = enemy ? null : game.movementTargets().get(`${x},${y}`);
   if (unit !== game.activeUnit || (enemy
-    ? enemy !== game.enemyAt(x, y) || !game.canUnitAttack(unit, enemy)
+    ? enemy !== game.enemyAt(x, y) || stagedCaptureWins() || !game.canUnitAttack(unit, enemy)
     : !route)) {
     actionDialog.close();
     return;
@@ -1980,7 +2023,7 @@ function commitStagedMove() {
     completed: game.capturedBy === 'friendly' || !(game.friendlyCapture?.points > 0)} : null;
 }
 
-function renderMoveConfirm(waiting) {
+function renderMoveConfirm(waiting, winningMove) {
   const move = game.stagedMove;
   const staged = !waiting && !movingFriendly ? move : null;
   document.documentElement.classList.toggle('move-staged', Boolean(move));
@@ -2009,7 +2052,7 @@ function renderMoveConfirm(waiting) {
   if (unit.type.transport && game.cargoOf(unit).length) {
     nextAction = game.canUnloadAfterMove() ? `移動を確定すると、このマスから${transportArrival[unit.type.domain]}できます`
       : '乗員の着地点がありません';
-  } else if (game.canAttack) nextAction = '「攻撃」の印がある敵を選ぶと、ここから攻撃できます';
+  } else if (!winningMove && game.canAttack) nextAction = '「攻撃」の印がある敵を選ぶと、ここから攻撃できます';
   const hint = [capture, nextAction].filter(Boolean).join(' ／ ');
   moveConfirmHint.textContent = hint;
   moveConfirmHint.hidden = !hint;
@@ -2019,7 +2062,7 @@ function renderMoveConfirm(waiting) {
     : '次のターンの回復見込み　資金不足') : '';
   moveConfirmRecovery.textContent = recovery;
   moveConfirmRecovery.hidden = !recovery;
-  moveCommit.textContent = capture ? '占領して確定' : '移動を確定';
+  moveCommit.textContent = winningMove ? '占領して勝利' : capture ? '占領して確定' : '移動を確定';
 }
 
 moveCommit.addEventListener('click', () => {
@@ -2383,6 +2426,9 @@ fieldNextUnit.addEventListener('click', () => {
   const unit = nextFriendlyUnit();
   if (unit) selectFriendlyUnit(unit);
 });
+overviewGrid.addEventListener('focus', () => {
+  if (fieldOverview.open && overviewGrid.matches(':focus-visible') && !overviewCursor) moveOverviewCursor(0, 0);
+});
 overviewGrid.addEventListener('keydown', event => {
   const directions = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
   if (!Object.hasOwn(directions, event.key) || portraitMode.blocked) return;
@@ -2391,7 +2437,7 @@ overviewGrid.addEventListener('keydown', event => {
 });
 overviewGrid.addEventListener('click', event => {
   if (!event.detail) {
-    jumpToFieldLocation(overviewCursor ?? overviewUnit() ?? game.activeUnit);
+    jumpToFieldLocation(overviewCursor ?? overviewCursorStart());
     return;
   }
   if (event.target.classList.contains('overview-cell')) {
@@ -2502,6 +2548,7 @@ document.getElementById('help').addEventListener('click', event => {
   if (portraitMode.blocked || game.enemyTurn || movingFriendly) return;
   document.getElementById('play-coastal').hidden = Boolean(game.scenario);
   document.getElementById('play-legacy').hidden = !game.scenario || !openScenario('legacy').restored;
+  guideSaveError.hidden = true;
   event.currentTarget.focus({preventScroll: true});
   guide.showModal();
   guide.scrollTop = 0;
@@ -2511,6 +2558,14 @@ function switchScenario(id, event) {
   if (portraitMode.blocked || game.enemyTurn || movingFriendly || combatScreen.active) return;
   const {save, restored} = openScenario(id);
   if (!restored && id === 'legacy') return;
+  if (!saveProgress()) {
+    if (guide.open) {
+      guideSaveError.textContent = saveStatus.textContent;
+      guideSaveError.hidden = false;
+    }
+    return;
+  }
+  guideSaveError.hidden = true;
   if (save.status === 'unreadable') {
     openNewMatch(event);
     return;
@@ -2662,11 +2717,12 @@ function renderUnitDetail(reach) {
   document.getElementById('detail-attack-count').textContent = reach.attack.size;
   const terrain = game.terrainAt(unit.x, unit.y);
   const cover = type.domain && type.domain !== 'land' ? 0 : game.coverAt(unit.x, unit.y);
-  const ranged = type.minRange > 1 || type.stationary;
+  const attackStyle = type.stationary ? '間接攻撃。移動したターンは攻撃できない'
+    : type.minRange > 1 ? '間接攻撃。移動したターンも攻撃できる' : '直接攻撃';
   const rows = [
     ['種別', `${domainNames[type.domain ?? 'land']}${type.cost ? ` · ${currency.format(type.cost)}` : ''}`],
     ['移動', `${type.movement}（${movementNote(type)}）`],
-    ['射程', type.transport ? '非武装' : `${rangeLabel(type)}（${ranged ? '間接攻撃。移動したターンは攻撃できない' : '直接攻撃'}）`],
+    ['射程', type.transport ? '非武装' : `${rangeLabel(type)}（${attackStyle}）`],
     ['反撃', type.transport || type.stationary ? 'できない' : 'できる（射程内の相手のみ）'],
     ['占領', type.id === 'patrol' ? '洋上油田のみ' : capturesSites(type) ? 'できる' : 'できない'],
     ['攻撃対象', type.transport ? 'なし' : type.targets ? type.targets.map(domain => targetNames[domain]).join('・') : '地上'],
@@ -2862,6 +2918,7 @@ document.getElementById('title-help').addEventListener('click', event => {
   // Map switching stays in the in-game guide; from the title it only explains the rules.
   document.getElementById('play-coastal').hidden = true;
   document.getElementById('play-legacy').hidden = true;
+  guideSaveError.hidden = true;
   event.currentTarget.focus({preventScroll: true});
   guide.showModal();
   guide.scrollTop = 0;

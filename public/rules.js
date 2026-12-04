@@ -767,7 +767,12 @@ class BattleMap {
 
   previewAttack(enemy) {
     if (!enemy || !this.canUnitAttack(this.activeUnit, enemy)) return [];
-    return this.#exchange('player', {...this.activeUnit}, {...enemy}, null);
+    const preview = this.#exchange('player', {...this.activeUnit}, {...enemy}, null);
+    const [first, reply] = preview;
+    if (!reply && first.range[0] < enemy.hp && this.#canStrike(enemy, this.activeUnit, enemy, false, true)) {
+      first.counterIfSurvives = true;
+    }
+    return preview;
   }
 
   get canMove() {
