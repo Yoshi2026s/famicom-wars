@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="./style.css?v=production-sites">
     <link rel="stylesheet" href="./combat.css?v=unit-effects">
     <link rel="stylesheet" href="./combat-fx.css?v=unit-effects">
-    <link rel="stylesheet" href="./battlefield.css?v=turn-production">
+    <link rel="stylesheet" href="./battlefield.css?v=move-confirm-layout">
     <link rel="stylesheet" href="./presentation.css?v=field-polish">
     <link rel="stylesheet" href="./combat-cinematic.css?v=field-polish">
     <link rel="stylesheet" href="./unit-combat-effects.css?v=transport">
@@ -29,7 +29,7 @@
     <script defer src="./combat.js?v=field-polish"></script>
     <script defer src="./map-art.js?v=engagement"></script>
     <script defer src="./map-dialogue.js?v=1"></script>
-    <script defer src="./game.js?v=turn-production"></script>
+    <script defer src="./game.js?v=move-confirm-layout"></script>
   </head>
   <body>
     <header class="masthead">
@@ -134,19 +134,19 @@
             </div>
           </section>
           <section class="move-confirm" id="move-confirm" aria-labelledby="move-confirm-title" aria-describedby="move-confirm-route move-confirm-cost move-confirm-hint move-confirm-recovery" hidden>
-            <h2 id="move-confirm-title">移動を確定しますか？</h2>
-            <p id="move-confirm-route"></p>
-            <div class="move-route-summary">
+            <div class="move-confirm-body" id="move-confirm-body" role="group" aria-label="移動内容" tabindex="0">
+              <h2 id="move-confirm-title">移動を確定しますか？</h2>
+              <p id="move-confirm-route"></p>
               <p id="move-confirm-cost"></p>
-              <button class="replay" id="move-confirm-overview" type="button" aria-haspopup="dialog" aria-controls="field-overview-dialog">経路の全体図</button>
+              <p id="move-confirm-hint" hidden></p>
+              <p class="recovery-forecast" id="move-confirm-recovery" hidden></p>
+              <div id="move-tile-info"></div>
             </div>
-            <p id="move-confirm-hint" hidden></p>
-            <p class="recovery-forecast" id="move-confirm-recovery" hidden></p>
             <div class="move-confirm-buttons">
               <button class="replay" id="move-cancel" type="button">キャンセル</button>
+              <button class="replay" id="move-confirm-overview" type="button" aria-haspopup="dialog" aria-controls="field-overview-dialog">経路の全体図</button>
               <button class="end" id="move-commit" type="button">移動を確定</button>
             </div>
-            <div id="move-tile-info"></div>
           </section>
           <div id="map-intel">
             <div class="friendly-roster" id="friendly-roster" role="group" aria-label="味方部隊の選択"></div>

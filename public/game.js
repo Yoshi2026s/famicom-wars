@@ -131,6 +131,7 @@ const unitDetail = document.getElementById('unit-detail');
 const unitDetailBody = unitDetail.querySelector('.unit-detail-body');
 const detailSidebar = document.querySelector('.sidebar');
 const moveConfirm = document.getElementById('move-confirm');
+const moveConfirmBody = document.getElementById('move-confirm-body');
 const titleScreen = document.getElementById('title-screen');
 const titleResume = document.getElementById('title-resume');
 const titleResumeDetail = document.getElementById('title-resume-detail');
@@ -1905,11 +1906,17 @@ function stageFriendlyMove(cell) {
   inspectedCell = cell;
   animateFriendlyMove(unit, from, path, () => {
     render();
+    moveConfirmBody.scrollTop = 0;
     moveCommit.focus({preventScroll: true});
-    // Keep the moved unit visible above the confirm bar.
     requestAnimationFrame(() => {
       if (moveConfirm.hidden) return;
-      const tile = tileAt(unit).getBoundingClientRect();
+      const button = tileAt(unit);
+      if (mobileField) {
+        revealTile(button);
+        return;
+      }
+      // On desktop the confirm bar can cover the bottom of the map.
+      const tile = button.getBoundingClientRect();
       const view = mapSurround.getBoundingClientRect();
       const visibleBottom = Math.min(view.bottom, moveConfirm.getBoundingClientRect().top) - 8;
       if (tile.bottom > visibleBottom) mapSurround.scrollTop += tile.bottom - visibleBottom + tile.height;
@@ -1949,13 +1956,15 @@ function renderMoveConfirm(waiting) {
   moveConfirm.hidden = !staged;
   mapSurround.style.paddingBottom = '';
   if (!staged) return;
-  // The bar covers the bottom of the map; let the map scroll far enough that the last row clears it.
-  requestAnimationFrame(() => {
-    if (moveConfirm.hidden) return;
-    const cover = mapSurround.getBoundingClientRect().bottom - moveConfirm.getBoundingClientRect().top;
-    const base = parseFloat(getComputedStyle(mapSurround).paddingBottom) || 0;
-    if (cover > 0) mapSurround.style.paddingBottom = `${base + cover + 8}px`;
-  });
+  if (!mobileField) {
+    // Let desktop scroll the last row past the floating confirmation bar.
+    requestAnimationFrame(() => {
+      if (moveConfirm.hidden || mobileField) return;
+      const cover = mapSurround.getBoundingClientRect().bottom - moveConfirm.getBoundingClientRect().top;
+      const base = parseFloat(getComputedStyle(mapSurround).paddingBottom) || 0;
+      if (cover > 0) mapSurround.style.paddingBottom = `${base + cover + 8}px`;
+    });
+  }
   const {unit, from} = staged;
   const site = game.facilityAt(unit.x, unit.y);
   const capture = game.canCaptureSite(unit.type, site)
