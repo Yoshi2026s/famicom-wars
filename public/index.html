@@ -9,7 +9,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="./assets/home-icon-180.png">
     <link rel="icon" type="image/png" sizes="192x192" href="./assets/home-icon-192.png">
     <link rel="manifest" href="./manifest.webmanifest">
-    <link rel="stylesheet" href="./style.css?v=production-sites">
+    <link rel="stylesheet" href="./style.css?v=resilience">
     <link rel="stylesheet" href="./combat.css?v=unit-effects">
     <link rel="stylesheet" href="./combat-fx.css?v=unit-effects">
     <link rel="stylesheet" href="./battlefield.css?v=move-confirm-layout">
@@ -19,7 +19,7 @@
     <script defer src="./coastal-scenario.js?v=coastal"></script>
     <script defer src="./map-generator.js?v=diagonal-fronts"></script>
     <script defer src="./rules.js?v=staged-move-route"></script>
-    <script defer src="./crossing-save.js?v=coastal"></script>
+    <script defer src="./crossing-save.js?v=resilience"></script>
     <script defer src="./combat-audio.js?v=transport-transfer"></script>
     <script defer src="./music.js?v=cinema-resonance"></script>
     <script defer src="./orientation.js?v=fx1"></script>
@@ -29,7 +29,7 @@
     <script defer src="./combat.js?v=combat-result-review"></script>
     <script defer src="./map-art.js?v=engagement"></script>
     <script defer src="./map-dialogue.js?v=1"></script>
-    <script defer src="./game.js?v=gameplay-polish"></script>
+    <script defer src="./game.js?v=resilience"></script>
   </head>
   <body>
     <header class="masthead">
@@ -42,6 +42,7 @@
       </div>
     </header>
     <main>
+      <p id="game-load-status" class="load-status" role="status">ゲームを読み込んでいます。盤面が表示されない場合は<a href="./">再読み込み</a>してください。</p>
       <div class="intro">
         <h1 id="mission-title" tabindex="-1">湾岸の攻防</h1>
         <p id="crossing-save-status" class="crossing-save-status" role="status" aria-atomic="true" hidden></p>
@@ -228,6 +229,7 @@
     <dialog class="field-dialog" id="field-roster-dialog" aria-labelledby="field-roster-title">
       <header><h2 id="field-roster-title">味方部隊</h2><form method="dialog"><button type="submit" autofocus>閉じる</button></form></header>
       <div id="field-roster-content" class="field-dialog-content"></div>
+      <p id="field-roster-note" class="field-dialog-content" hidden></p>
     </dialog>
     <dialog class="field-dialog" id="field-overview-dialog" aria-labelledby="field-overview-title">
       <header><h2 id="field-overview-title">全体図</h2><form method="dialog"><button type="submit" autofocus>閉じる</button></form></header>
@@ -333,9 +335,10 @@
         <button class="end danger" id="menu-confirm-ok" type="button"></button>
       </div>
     </dialog>
-    <dialog id="new-match-dialog" class="new-match-dialog" aria-labelledby="new-match-title">
+    <dialog id="new-match-dialog" class="new-match-dialog" aria-labelledby="new-match-title" aria-describedby="new-match-note">
       <h2 id="new-match-title">新しい対戦</h2>
       <p id="new-match-note"></p>
+      <p id="new-match-error" class="crossing-save-status" data-error role="alert" hidden></p>
       <div class="level-choices">
         <button type="button" data-level="easy"><b>やさしい</b><small>CPUの収入50%。判断が甘く、危険をあまり気にしない</small></button>
         <button type="button" data-level="normal"><b>ふつう</b><small>標準の収入と判断</small></button>

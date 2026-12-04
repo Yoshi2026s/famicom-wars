@@ -46,8 +46,9 @@ function createCrossingSave(getStorage, key = crossingSaveKey) {
         const data = JSON.stringify({version: crossingSaveVersion, state});
         if (data !== current) {
           storage.setItem(key, data);
-          if (storage.getItem(key) !== data) {
-            status = 'unavailable';
+          const written = storage.getItem(key);
+          if (written !== data) {
+            status = written === current ? 'unavailable' : 'changed-elsewhere';
             return false;
           }
           knownSave = data;

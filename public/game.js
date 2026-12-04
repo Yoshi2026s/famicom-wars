@@ -158,6 +158,9 @@ const detailOpeners = [document.getElementById('field-detail'), document.getElem
 const domainNames = {land: '地上部隊', air: '航空部隊', sea: '艦船'};
 const targetNames = {land: '地上', sea: '艦船', air: '航空'};
 const newMatchDialog = document.getElementById('new-match-dialog');
+const newMatchError = document.getElementById('new-match-error');
+const newMatchChoices = newMatchDialog.querySelectorAll('[data-level]');
+let newMatchSave;
 const levelNames = {easy: 'やさしい', normal: 'ふつう', hard: 'つよい'};
 const fieldUnit = document.getElementById('field-unit');
 const mapTileInfo = document.getElementById('map-tile-info');
@@ -171,6 +174,7 @@ const moveTileInfo = document.getElementById('move-tile-info');
 const unitTileInfo = document.getElementById('unit-tile-info');
 const fieldFunds = document.getElementById('field-funds');
 const fieldRoster = document.getElementById('field-roster-dialog');
+const fieldRosterNote = document.getElementById('field-roster-note');
 const fieldOverview = document.getElementById('field-overview-dialog');
 const overviewGrid = document.getElementById('overview-grid');
 const overviewLocation = document.getElementById('overview-location');
@@ -449,14 +453,14 @@ function extendRoster(container, entries, units, interactive) {
     card.append(name, hp, state);
     if (interactive) {
       card.type = 'button';
-      card.addEventListener('click', () => selectFriendlyUnit(unit));
+      card.addEventListener('click', () => selectFriendlyUnit(unit, {focusBoard: true}));
     }
     entries.push({unit, card, hp, state});
     container.append(card);
   }
 }
 
-function selectFriendlyUnit(unit) {
+function selectFriendlyUnit(unit, {focusBoard = false} = {}) {
   if (inputBlocked() || !unit.hp || unit.carrier) return;
   unloadingOrder = null;
   boardingDismissedFor = null;
@@ -467,10 +471,8 @@ function selectFriendlyUnit(unit) {
   saveProgress();
   const tile = friendlyTile();
   setBoardTabStop(tile);
-  if (fieldRoster.open) {
-    fieldRoster.close();
-    tile.focus({preventScroll: true});
-  }
+  if (fieldRoster.open) fieldRoster.close();
+  if (focusBoard) tile.focus({preventScroll: true});
   render();
   revealTile(tile, mobileField);
   acknowledgeUnit(unit);
@@ -825,13 +827,13 @@ function renderTransport(carriers) {
 }
 
 function cancelTransportSelection() {
-  resetTransportSelection();
+  clearMapDetails();
   restoreBoardFocus();
 }
 
 function selectTransportMovement() {
   if (inputBlocked() || !game.canMove || !game.cargoOf(game.activeUnit).length) return false;
-  resetTransportSelection();
+  clearMapDetails();
   if (!game.selected) {
     game.choose(game.x, game.y);
     saveProgress();
@@ -944,6 +946,10 @@ function render() {
   renderProduction();
   renderEconomy();
   renderTransport(carriers);
+  const rosterNote = !game.friendlyUnits.length ? '味方部隊はまだいません。「ユニット生産」から部隊を出せます。'
+    : game.stagedMove ? '移動を確定またはキャンセルすると、別の部隊を選べます。' : '';
+  if (fieldRosterNote.textContent !== rosterNote) fieldRosterNote.textContent = rosterNote;
+  setHidden(fieldRosterNote, !rosterNote);
   for (const {unit, card, hp, state} of rosterEntries) {
     const action = friendlyAction(unit, available.get(unit));
     const label = unitActions[action].label;
@@ -953,7 +959,7 @@ function render() {
     const load = unit.carrier?.name ?? (unit.hp && unit.type.transport ? transportCount(unit) : '');
     state.textContent = [spot, label, load].filter(Boolean).join(' · ');
     card.dataset.action = action;
-    card.disabled = !unit.hp || Boolean(unit.carrier || game.result);
+    card.disabled = !unit.hp || Boolean(unit.carrier || game.result || game.stagedMove);
     card.classList.toggle('defeated', !unit.hp);
     card.setAttribute('aria-disabled', String(ordersLocked || card.disabled));
     card.setAttribute('aria-pressed', String(unit === game.activeUnit));
@@ -1001,7 +1007,7 @@ function render() {
       delete button.dataset.captureSide;
       button.style.removeProperty('--capture-done');
     }
-    const productionReady = !ordersLocked && !unloadingOrder && !reachable
+    const productionReady = !ordersLocked && !game.stagedMove && !unloadingOrder && !reachable
       && factory && canOpenProductionDialog && game.productionStatus(factory) === 'ready';
     setHidden(productionBadge, !productionReady);
     button.classList.toggle('action-pending', pendingAction?.cell === cell);
@@ -2305,6 +2311,7 @@ function runEnemyTurn(restoreFocus = true) {
   if (playerScrollTop !== null) window.scrollTo(0, playerScrollTop);
   playerScrollTop = null;
   restoreBoardFocus(restoreFocus || usedFastButton);
+  if (game.capturedBy) celebrateResult();
   if (!game.result) announceTurn('friendly', () => {
     if (game.facilityHealing.length) combatAudio.cue('heal');
     let supported;
@@ -2362,10 +2369,13 @@ document.getElementById('unit-detail-range').addEventListener('click', showOverv
 document.getElementById('action-unit-range').addEventListener('click', showOverview);
 for (const [index, button] of fieldButtons.entries()) {
   const dialog = fieldDialogs[index];
-  button.addEventListener('click', () => {
+  button.addEventListener('click', event => {
     if (!mobileField || portraitMode.blocked || waitingForEnemy() || movingFriendly || combatScreen.active || dialog.open) return;
-    if (dialog === fieldOverview) showOverview();
-    else dialog.showModal();
+    if (dialog === fieldOverview) showOverview(event);
+    else {
+      button.focus({preventScroll: true});
+      dialog.showModal();
+    }
   });
 }
 fieldNextUnit.addEventListener('click', () => {
@@ -2488,21 +2498,24 @@ function positionProductionControls(opening = false) {
     if (hadFocus && !ordersActions.hidden) endTurn.focus({preventScroll: true});
   }
 }
-document.getElementById('help').addEventListener('click', () => {
+document.getElementById('help').addEventListener('click', event => {
   if (portraitMode.blocked || game.enemyTurn || movingFriendly) return;
   document.getElementById('play-coastal').hidden = Boolean(game.scenario);
   document.getElementById('play-legacy').hidden = !game.scenario || !openScenario('legacy').restored;
+  event.currentTarget.focus({preventScroll: true});
   guide.showModal();
   guide.scrollTop = 0;
 });
 
-function switchScenario(id) {
+function switchScenario(id, event) {
   if (portraitMode.blocked || game.enemyTurn || movingFriendly || combatScreen.active) return;
   const {save, restored} = openScenario(id);
   if (!restored && id === 'legacy') return;
+  if (save.status === 'unreadable') {
+    openNewMatch(event);
+    return;
+  }
   crossingSave = save;
-  // Opening a fresh map here is on purpose, so it may replace a save that could not be read.
-  if (!restored) crossingSave.discardUnreadable();
   game = restored ?? BattleMap.newMatch(id, undefined, {difficulty: preferredLevel()});
   currentScenario = id;
   try {
@@ -2517,15 +2530,15 @@ function switchScenario(id) {
   sayOnMap(restored ? 'resume' : 'start');
 }
 
-document.getElementById('play-coastal').addEventListener('click', () => switchScenario('coastal'));
-document.getElementById('play-legacy').addEventListener('click', () => switchScenario('legacy'));
-replay.addEventListener('click', () => {
+document.getElementById('play-coastal').addEventListener('click', event => switchScenario('coastal', event));
+document.getElementById('play-legacy').addEventListener('click', event => switchScenario('legacy', event));
+replay.addEventListener('click', event => {
   if (portraitMode.blocked || combatScreen.active || game.enemyTurn || !game.result) return;
   if (currentScenario === 'legacy') {
-    switchScenario('coastal');
+    switchScenario('coastal', event);
     return;
   }
-  openNewMatch();
+  openNewMatch(event);
 });
 function resizeGame() {
   const focused = document.activeElement;
@@ -2730,39 +2743,50 @@ function renderLevel() {
 // From the title screen a saved enemy turn is not running yet, so a new match can replace it.
 const matchBusy = () => portraitMode.blocked || combatScreen.active
   || (!titleScreen.open && (game.enemyTurn || movingFriendly));
-function openNewMatch() {
-  if (matchBusy()) return;
+function openNewMatch(event) {
+  if (matchBusy() || newMatchDialog.open) return;
+  ({save: newMatchSave} = openScenario('coastal'));
+  newMatchError.hidden = true;
   const replacesMatch = savedMatchExists('coastal') || (!titleScreen.open && currentScenario === 'coastal');
-  document.getElementById('new-match-note').textContent = 'CPUの強さを選ぶと、新しいマップで対戦を始めます。'
+  const unreadableNote = newMatchSave.status === 'unreadable' ? '「湾岸の攻防」の保存を読み込めません。' : '';
+  document.getElementById('new-match-note').textContent = unreadableNote + 'CPUの強さを選ぶと、新しいマップで対戦を始めます。'
     + (replacesMatch ? '「湾岸の攻防」の進行は上書きされます。' : '');
-  for (const choice of newMatchDialog.querySelectorAll('[data-level]')) {
+  for (const choice of newMatchChoices) {
+    choice.disabled = false;
     choice.setAttribute('aria-pressed', String(choice.dataset.level === game.difficulty));
   }
+  event?.currentTarget.focus({preventScroll: true});
   newMatchDialog.showModal();
 }
-document.getElementById('level-open').addEventListener('click', () => openNewMatch());
-for (const choice of newMatchDialog.querySelectorAll('[data-level]')) {
+document.getElementById('level-open').addEventListener('click', openNewMatch);
+for (const choice of newMatchChoices) {
   choice.addEventListener('click', () => {
+    if (!newMatchDialog.open || matchBusy() || newMatchSave.status === 'changed-elsewhere') return;
     const level = choice.dataset.level;
+    const candidate = BattleMap.newMatch('coastal', undefined, {difficulty: level});
+    newMatchSave.discardUnreadable();
+    newMatchSave.write(candidate.crossingSnapshot());
+    if (newMatchSave.status === 'changed-elsewhere') {
+      newMatchError.textContent = '別のタブで進行が更新されました。新しく始める場合は、この確認を閉じて開き直してください。';
+      newMatchError.hidden = false;
+      for (const option of newMatchChoices) option.disabled = true;
+      document.getElementById('new-match-cancel').focus({preventScroll: true});
+      return;
+    }
+    currentScenario = 'coastal';
+    crossingSave = newMatchSave;
+    game = candidate;
     newMatchDialog.close();
-    if (matchBusy()) return;
     if (titleScreen.open) titleScreen.close();
     if (gameMenu.open) gameMenu.close();
+    if (guide.open) guide.close();
     try {
       window.localStorage.setItem(levelPreference, level);
+      window.localStorage.setItem(scenarioPreference, 'coastal');
     } catch {
       // The strength still applies to this match.
     }
-    if (currentScenario === 'legacy') {
-      currentScenario = 'coastal';
-      ({save: crossingSave} = openScenario('coastal'));
-      try { window.localStorage.setItem(scenarioPreference, 'coastal'); } catch { /* not stored */ }
-    }
-    game = BattleMap.newMatch(currentScenario, undefined, {difficulty: level});
     combatAudio.cue('start');
-    // Choosing a new match on purpose replaces a save that could not be read.
-    crossingSave.discardUnreadable();
-    saveProgress();
     showMap();
     friendlyTile().focus({preventScroll: true});
     sayOnMap('start');
@@ -2833,11 +2857,12 @@ titleResume.addEventListener('click', () => {
   friendlyTile().focus({preventScroll: true});
   sayOnMap('resume');
 });
-titleNew.addEventListener('click', () => openNewMatch());
-document.getElementById('title-help').addEventListener('click', () => {
+titleNew.addEventListener('click', openNewMatch);
+document.getElementById('title-help').addEventListener('click', event => {
   // Map switching stays in the in-game guide; from the title it only explains the rules.
   document.getElementById('play-coastal').hidden = true;
   document.getElementById('play-legacy').hidden = true;
+  event.currentTarget.focus({preventScroll: true});
   guide.showModal();
   guide.scrollTop = 0;
 });
@@ -2846,7 +2871,7 @@ document.getElementById('title-help').addEventListener('click', () => {
 let menuConfirmAction = null;
 // Unlike orders, the menu stays available after a result and during a staged move.
 const menuBlocked = () => portraitMode.blocked || combatScreen.active || waitingForEnemy() || Boolean(movingFriendly);
-document.getElementById('menu-open').addEventListener('click', () => {
+document.getElementById('menu-open').addEventListener('click', event => {
   if (menuBlocked() || titleScreen.open) return;
   if (!transportCancel.hidden) {
     resetTransportSelection();
@@ -2855,6 +2880,7 @@ document.getElementById('menu-open').addEventListener('click', () => {
   menuSurrender.disabled = Boolean(game.result);
   suspendError.hidden = true;
   combatAudio.cue('open');
+  event.currentTarget.focus({preventScroll: true});
   gameMenu.showModal();
 });
 function confirmMenu(opener, title, text, label, action, danger = true, {reviewAvailable = false, productionReady = 0, recovery = ''} = {}) {
@@ -2929,8 +2955,14 @@ document.getElementById('menu-restart').addEventListener('click', event => confi
   '同じマップ・同じCPUの強さで、ターン1から始めます。今の対戦の進行は失われます。',
   '最初からやり直す',
   () => {
-    game = game.restarted();
-    saveProgress();
+    const candidate = game.restarted();
+    crossingSave.write(candidate.crossingSnapshot());
+    if (crossingSave.status === 'changed-elsewhere') {
+      renderSaveStatus();
+      document.getElementById('menu-open').focus({preventScroll: true});
+      return;
+    }
+    game = candidate;
     showMap();
     friendlyTile().focus({preventScroll: true});
     sayOnMap('start');
@@ -2949,3 +2981,4 @@ menuSurrender.addEventListener('click', () => {
 
 // Runs after the board is set up, so the title sits on top of the restored match.
 showTitle();
+document.getElementById('game-load-status').hidden = true;
