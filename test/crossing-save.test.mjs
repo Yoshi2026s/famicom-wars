@@ -163,3 +163,18 @@ test('古いタブの対戦で、別のタブが保存した進行を上書き�
   assert.equal(storage.get(crossingSaveKey), latest);
   assert.equal(openSave(area).game.funds.friendly, 500);
 });
+
+test('書き込み直後の確認で別タブの進行を見つけたら競合として扱う', () => {
+  const game = new BattleMap();
+  let stored = JSON.stringify({version: 1, state: game.crossingSnapshot()});
+  game.endTurn();
+  const latest = JSON.stringify({version: 1, state: game.crossingSnapshot()});
+  const area = {getItem: () => stored, setItem: () => { stored = latest; }};
+  const {save, game: stale} = openSave(area);
+  stale.produce('tank', stale.factoryAt(1, 5));
+  assert.equal(save.write(stale.crossingSnapshot()), false);
+  assert.equal(save.status, 'changed-elsewhere');
+  assert.equal(stored, latest);
+  assert.equal(save.write(stale.crossingSnapshot()), false);
+  assert.equal(stored, latest);
+});
