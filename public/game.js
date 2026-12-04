@@ -795,19 +795,21 @@ function renderTransport(carriers) {
   const show = !inputBlocked() && (isCarrier || carriers.length > 0);
   setHidden(transportControls, !show);
   if (!show) return;
+  const canUnload = game.canUnload(unit);
+  const noLanding = cargo.length && !canUnload && !unit.attacked && unit.readyTurn <= game.turn;
   setHidden(transportBoard, !carriers.length || choosingCarrier);
   setHidden(transportMove, !cargo.length || !game.canMove || (game.selected && !order));
   setHidden(transportUnload, !cargo.length || Boolean(order));
-  transportUnload.disabled = !game.canUnload(unit);
-  setHidden(transportPassengers, !order);
+  transportUnload.disabled = !canUnload;
+  setHidden(transportPassengers, !order?.choosePassenger);
   setHidden(transportCancel, !order && !choosingCarrier);
   const label = order ? (order.passenger
     ? `${order.passenger.name}を降ろす「降」のマスを選択`
     : '降ろす部隊を選択') : isCarrier
-    ? `${unit.name} · ${transportManifest(unit, cargo)} · 非武装`
+    ? `${unit.name} · ${transportManifest(unit, cargo)} · ${noLanding ? '着地点がありません' : '非武装'}`
     : choosingCarrier ? '「乗」の印がある輸送部隊を選択' : unit.name;
   if (transportStatus.textContent !== label) transportStatus.textContent = label;
-  if (order) {
+  if (order?.choosePassenger) {
     for (const [index, button] of [...transportPassengers.children].entries()) {
       button.setAttribute('aria-pressed', String(cargo[index] === order.passenger));
     }
@@ -849,12 +851,29 @@ transportBoard.addEventListener('click', () => {
 transportUnload.addEventListener('click', () => {
   if (inputBlocked()) return;
   const carrier = game.activeUnit;
-  if (!carrier.type.transport) return;
-  const passengers = game.cargoOf(carrier).map(passenger => {
+  const landings = game.cargoOf(carrier).map(passenger => ({
+    passenger,
+    target: game.unloadingTargets(carrier, passenger)[0],
+  }));
+  const eligible = landings.filter(({target}) => target);
+  if (!eligible.length) return;
+  const choosePassenger = eligible.length > 1;
+  unloadingOrder = {carrier, passenger: null, choosePassenger};
+  inspectedCell = null;
+  detailUnit = null;
+  if (!choosePassenger) {
+    const [{passenger, target}] = eligible;
+    unloadingOrder.passenger = passenger;
+    transportPassengers.replaceChildren();
+    render();
+    focusTransportTarget(target);
+    return;
+  }
+  const passengers = landings.map(({passenger, target}) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = passenger.name;
-    button.disabled = !game.unloadingTargets(carrier, passenger).length;
+    button.disabled = !target;
     button.addEventListener('click', () => {
       if (inputBlocked() || unloadingOrder?.carrier !== carrier) return;
       const [target] = game.unloadingTargets(carrier, passenger);
@@ -865,14 +884,9 @@ transportUnload.addEventListener('click', () => {
     });
     return button;
   });
-  const first = passengers.find(button => !button.disabled);
-  if (!first) return;
-  unloadingOrder = {carrier, passenger: null};
-  inspectedCell = null;
-  detailUnit = null;
   transportPassengers.replaceChildren(...passengers);
   render();
-  first.focus({preventScroll: true});
+  passengers.find(button => !button.disabled).focus({preventScroll: true});
 });
 
 function boardUnits(units, moving) {
@@ -1146,7 +1160,7 @@ function render() {
       + (game.selected ? ' 移動するには印のあるマスを選びます。' : '');
   } else if (canUnloadHere) {
     state.textContent = `${transportArrival[shownType.domain]}可能`;
-    message.textContent = '「降ろす」から、乗員と移動先を選べます。';
+    message.textContent = '「降ろす」から着地点を選べます。';
   } else if (spent) {
     state.textContent = '行動済み';
     const action = game.attacked ? '行動を終えました。' : `${position} に移動しました。`;
