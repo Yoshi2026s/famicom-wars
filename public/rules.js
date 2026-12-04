@@ -484,10 +484,14 @@ class BattleMap {
     return this.scenario ? siteIncome[site.kind] ?? 0 : site.kind === 'city' ? cityIncome : 0;
   }
 
+  get baseIncome() {
+    return this.scenario ? 1000 : 0;
+  }
+
   incomeFor(side) {
     if (!Object.hasOwn(this.funds, side)) return 0;
     const income = this.scenario
-      ? this.sites.reduce((sum, site) => sum + (site.owner === side ? this.facilityIncome(site) : 0), 1000)
+      ? this.sites.reduce((sum, site) => sum + (site.owner === side ? this.facilityIncome(site) : 0), this.baseIncome)
       : this.cities.filter(city => city.owner === side).length * cityIncome;
     if (side !== 'enemy') return income;
     return Math.round(income * difficulties[this.difficulty].income / 100) * 100;

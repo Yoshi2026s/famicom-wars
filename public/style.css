@@ -248,6 +248,8 @@ dd span { font-family: sans-serif; font-size: 12px; }
 #end[aria-disabled="true"] span[aria-hidden] { display: none; }
 .replay { margin-top: 8px; min-height: 48px; width: 100%; border: 1px solid var(--edge); border-radius: 5px; background: var(--paper); color: var(--ink); font-weight: bold; }
 dialog { color: var(--ink); background: var(--paper); border: 2px solid var(--ink); border-radius: 8px; padding: 22px; max-width: min(420px, 90vw); max-height: 85dvh; }
+#guide > header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 6px; border-bottom: 1px solid var(--edge); background: var(--paper); }
+#guide > header .end { min-width: 72px; min-height: 48px; width: auto; margin: 0; padding-inline: 12px; }
 dialog::backdrop { background: #132e24a8; }
 dialog h2 { font-size: 22px; }
 #guide h3 { margin: 10px 0 4px; font-size: 15px; }

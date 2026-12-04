@@ -483,7 +483,7 @@ const combatScreen = (() => {
       finaleTitle.textContent = title;
       finale.hidden = false;
       music.setScene(verdict);
-    } else if (autoReturn && attack.attacker === 'enemy') {
+    } else if (autoReturn && attack.attacker === 'enemy' && document.activeElement !== advance) {
       scene.timer = portraitMode.schedule(close, 2600);
     }
   }
@@ -506,6 +506,13 @@ const combatScreen = (() => {
     if (!scene || portraitMode.blocked) return;
     if (dialog.dataset.phase === 'result') close();
     else showResult(false);
+  }
+  function keepResultOpen() {
+    if (scene && dialog.dataset.phase === 'result') portraitMode.cancel(scene.timer);
+  }
+  advance.addEventListener('focus', keepResultOpen);
+  for (const event of ['wheel', 'touchmove']) {
+    dialog.addEventListener(event, keepResultOpen, {passive: true});
   }
   advance.addEventListener('click', (event) => {
     if (!scene || portraitMode.blocked) return;

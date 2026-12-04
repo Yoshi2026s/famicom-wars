@@ -4,6 +4,7 @@ const portraitMode = (() => {
     : '(orientation: landscape) and (max-height: 600px) and (hover: none) and (pointer: coarse)');
   const notice = document.getElementById('portrait-notice');
   const timers = new Set();
+  let initialized = false;
   // Timed scenes also hold while the page is hidden (another app or tab), so nothing plays out unseen.
   const held = () => landscapePhone.matches || document.hidden;
 
@@ -21,6 +22,7 @@ const portraitMode = (() => {
   }
 
   function sync() {
+    if (!initialized) return;
     const blocked = landscapePhone.matches;
     const holding = held();
     if (holding) {
@@ -52,10 +54,13 @@ const portraitMode = (() => {
   notice.addEventListener('cancel', event => event.preventDefault());
   landscapePhone.addEventListener('change', sync);
   document.addEventListener('visibilitychange', sync);
-  sync();
 
   return {
     get blocked() { return landscapePhone.matches; },
+    initialize() {
+      initialized = true;
+      sync();
+    },
     onChange(listener) { landscapePhone.addEventListener('change', listener); },
     schedule(run, delay) {
       const timer = {run, remaining: delay, id: null};

@@ -301,7 +301,8 @@ function renderTileDetails() {
   if (facility) rows.push(['地形', terrain.name]);
   rows.push(['地上防御', `+${cover}${cover > terrain.defense ? '（要塞）' : ''}`], ['移動力消費', moveCosts.join(' ／ ')]);
   if (facility) {
-    const income = game.facilityIncome(facility);
+    const base = facility.kind === 'headquarters';
+    const income = base ? game.baseIncome : game.facilityIncome(facility);
     const domain = game.domainAtSite(facility);
     const recovery = [['地上', 'infantry'], ['航空', 'helicopter'], ['艦船', 'patrol']].flatMap(([label, id]) => {
       const type = unitTypes.find(unit => unit.id === id);
@@ -309,7 +310,7 @@ function renderTileDetails() {
       return hp ? [`${label} +${hp} HP`] : [];
     });
     const progress = game.captureProgress(facility);
-    if (income) rows.push(['ターン収入', `${currency.format(income)}（基準額）`]);
+    if (income) rows.push([base ? '基本収入' : 'ターン収入', `${currency.format(income)}（基準額）`]);
     if (domain) {
       const status = {ready: '生産可能', occupied: '部隊あり', used: '生産済み', insufficient: '資金不足', limit: '出撃上限'};
       const state = facility.owner === 'friendly' ? status[game.productionStatus(facility)] : '所有時';
@@ -1049,7 +1050,7 @@ function render() {
     const cargo = unit?.type.transport ? game.cargoOf(unit).length : 0;
     setHidden(cargoBadge, !cargo);
     if (cargo && cargoBadge.textContent !== `搭${cargo}`) cargoBadge.textContent = `搭${cargo}`;
-    const info = [occupied ? '味方' + friendly.name : enemy ? '敵' + enemy.name : '',
+    const info = [`${x + 1}列・${y + 1}行`, occupied ? '味方' + friendly.name : enemy ? '敵' + enemy.name : '',
       base ? `${base === 'friendly' ? '味方' : '敵'}の本拠地` : '', captured ? '占領済み' : '',
       facility && !base ? `${ownerNames[facility.owner]}の${facilityNames[facility.kind]}` : '',
       terrain.name, cover ? `防御${cover}` : '',
@@ -1240,11 +1241,9 @@ function renderBattleStatus() {
     const site = captured ? 'headquarters' : facility ?? (cityCaptured ? 'city' : factoryCaptured ? 'factory' : null);
     const capture = site ? `${facilityNames[site]}を占領`
       : capturing ? `${facilityNames[capturing]}を占領中（残り${points}）` : '';
-    if (!moved) {
-      return `敵${enemy}が${friendly ? `味方${friendly}を攻撃` : capture || '待機'}`;
-    }
-    const attack = friendly ? `、味方${friendly}を攻撃` : '';
-    return `敵${enemy}が${placeName(to.x, to.y)}へ移動${capture ? '、' + capture : ''}${attack}`;
+    const actions = [moved && `${placeName(to.x, to.y)}へ移動`, capture,
+      !captured && friendly && `味方${friendly}を攻撃`].filter(Boolean);
+    return `敵${enemy}が${actions.join('、') || '待機'}`;
   });
   for (const {x, y, unit} of game.enemyProductions) {
     const site = game.facilityAt(x, y);
@@ -1320,16 +1319,23 @@ function revealTile(button, center = false) {
   const visibleLeft = viewport.left;
   const visibleRight = viewport.left + mapSurround.clientWidth;
   const visibleTop = viewport.top;
-  const bottom = viewport.top + mapSurround.clientHeight;
+  let bottom = viewport.top + mapSurround.clientHeight;
+  if (center) mapSurround.scrollLeft += (tile.left + tile.right - visibleLeft - visibleRight) / 2;
+  else if (tile.left < visibleLeft) mapSurround.scrollLeft += tile.left - visibleLeft - 12;
+  else if (tile.right > visibleRight) mapSurround.scrollLeft += tile.right - visibleRight + 12;
+  if (!mobileField && !moveConfirm.hidden) {
+    const panel = moveConfirm.getBoundingClientRect();
+    const aligned = button.getBoundingClientRect();
+    if (aligned.right > panel.left && aligned.left < panel.right && panel.top > visibleTop) {
+      bottom = Math.min(bottom, panel.top);
+    }
+  }
   if (center) {
-    mapSurround.scrollLeft += (tile.left + tile.right - visibleLeft - visibleRight) / 2;
     mapSurround.scrollTop += (tile.top + tile.bottom - visibleTop - bottom) / 2;
     return;
   }
   if (tile.top < visibleTop) mapSurround.scrollTop += tile.top - visibleTop - 8;
-  if (tile.bottom > bottom) mapSurround.scrollTop += tile.bottom - bottom + 8;
-  if (tile.left < visibleLeft) mapSurround.scrollLeft += tile.left - visibleLeft - 12;
-  if (tile.right > visibleRight) mapSurround.scrollLeft += tile.right - visibleRight + 12;
+  else if (tile.bottom > bottom) mapSurround.scrollTop += tile.bottom - bottom + 8;
 }
 
 function updateMapScrollNote() {
@@ -1852,7 +1858,7 @@ function previewTransport(kind, cell, opener, passenger, carrier) {
     : `${passenger.name} → ${placeName(cell.x, cell.y)}`;
   actionDetail.textContent = moving ? `移動力を${route.cost}使って搭乗し、${passenger.name}の行動が終了します。`
     : boardUnit ? `搭乗すると${passenger.name}の行動が終了します。`
-    : `降車すると${carrier.name}の行動が終了します。`;
+    : `${carrier.name}の行動が終了します。降りた部隊は次のターンから行動できます。`;
   actionConfirm.textContent = moving ? '移動して搭乗' : boardUnit ? '乗せる' : '降ろす';
   renderActionUnit(carrier);
   pendingAction = {cell, opener, transport: kind, passenger, carrier};
@@ -1985,17 +1991,7 @@ function stageFriendlyMove(cell) {
     moveConfirmBody.scrollTop = 0;
     moveCommit.focus({preventScroll: true});
     requestAnimationFrame(() => {
-      if (moveConfirm.hidden) return;
-      const button = tileAt(unit);
-      if (mobileField) {
-        revealTile(button);
-        return;
-      }
-      // On desktop the confirm bar can cover the bottom of the map.
-      const tile = button.getBoundingClientRect();
-      const view = mapSurround.getBoundingClientRect();
-      const visibleBottom = Math.min(view.bottom, moveConfirm.getBoundingClientRect().top) - 8;
-      if (tile.bottom > visibleBottom) mapSurround.scrollTop += tile.bottom - visibleBottom + tile.height;
+      if (!moveConfirm.hidden) revealTile(tileAt(unit));
     });
   });
   return true;
@@ -2554,24 +2550,38 @@ document.getElementById('help').addEventListener('click', event => {
   guide.scrollTop = 0;
 });
 
+function reportScenarioSwitchError(message) {
+  const status = guide.open ? guideSaveError : saveStatus;
+  status.textContent = message;
+  status.hidden = false;
+  status.setAttribute('data-error', '');
+}
+
 function switchScenario(id, event) {
   if (portraitMode.blocked || game.enemyTurn || movingFriendly || combatScreen.active) return;
-  const {save, restored} = openScenario(id);
-  if (!restored && id === 'legacy') return;
   if (!saveProgress()) {
-    if (guide.open) {
-      guideSaveError.textContent = saveStatus.textContent;
-      guideSaveError.hidden = false;
-    }
+    reportScenarioSwitchError(saveStatus.textContent);
     return;
   }
+  const {save, restored} = openScenario(id);
   guideSaveError.hidden = true;
+  if (!restored && id === 'legacy') {
+    reportScenarioSwitchError('「はじまりの草原」の保存を読み込めません。');
+    return;
+  }
   if (save.status === 'unreadable') {
     openNewMatch(event);
     return;
   }
+  const nextGame = restored ?? BattleMap.newMatch(id, undefined, {difficulty: preferredLevel()});
+  if (!restored && !save.write(nextGame.crossingSnapshot())) {
+    reportScenarioSwitchError(save.status === 'changed-elsewhere'
+      ? '別のタブで切替先の進行が更新されました。もう一度マップを選んでください。'
+      : '切替先の進行を保存できません。時間をおいてもう一度お試しください。');
+    return;
+  }
   crossingSave = save;
-  game = restored ?? BattleMap.newMatch(id, undefined, {difficulty: preferredLevel()});
+  game = nextGame;
   currentScenario = id;
   try {
     window.localStorage.setItem(scenarioPreference, id);
@@ -2579,7 +2589,6 @@ function switchScenario(id, event) {
     // The selected map is still available for this visit.
   }
   guide.close();
-  saveProgress();
   showMap();
   friendlyTile().focus({preventScroll: true});
   sayOnMap(restored ? 'resume' : 'start');
@@ -2719,13 +2728,15 @@ function renderUnitDetail(reach) {
   const cover = type.domain && type.domain !== 'land' ? 0 : game.coverAt(unit.x, unit.y);
   const attackStyle = type.stationary ? '間接攻撃。移動したターンは攻撃できない'
     : type.minRange > 1 ? '間接攻撃。移動したターンも攻撃できる' : '直接攻撃';
+  const targets = type.targets?.map(domain => domain === 'sea'
+    ? `艦船（潜水艦を${type.antisub ? '含む' : '除く'}）` : targetNames[domain]).join('・') ?? '地上';
   const rows = [
     ['種別', `${domainNames[type.domain ?? 'land']}${type.cost ? ` · ${currency.format(type.cost)}` : ''}`],
     ['移動', `${type.movement}（${movementNote(type)}）`],
     ['射程', type.transport ? '非武装' : `${rangeLabel(type)}（${attackStyle}）`],
     ['反撃', type.transport || type.stationary ? 'できない' : 'できる（射程内の相手のみ）'],
     ['占領', type.id === 'patrol' ? '洋上油田のみ' : capturesSites(type) ? 'できる' : 'できない'],
-    ['攻撃対象', type.transport ? 'なし' : type.targets ? type.targets.map(domain => targetNames[domain]).join('・') : '地上'],
+    ['攻撃対象', type.transport ? 'なし' : targets],
     ['現在地', `${[...new Set([placeName(unit.x, unit.y), terrain.name])].join(' · ')}${cover ? `（防御+${cover}）` : ''}`],
   ];
   if (!enemy) rows.push(['状態', unitActions[friendlyAction(unit)]?.label ?? '']);
@@ -3038,4 +3049,5 @@ menuSurrender.addEventListener('click', () => {
 
 // Runs after the board is set up, so the title sits on top of the restored match.
 showTitle();
+portraitMode.initialize();
 document.getElementById('game-load-status').hidden = true;
