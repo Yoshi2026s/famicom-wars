@@ -322,8 +322,11 @@
       <p id="menu-confirm-text"></p>
       <p class="recovery-forecast" id="menu-confirm-recovery" hidden></p>
       <div class="menu-confirm-review">
-        <button class="replay" id="menu-confirm-review" type="button" hidden>行動できる部隊へ</button>
-        <button class="replay" id="menu-confirm-production" type="button" aria-haspopup="dialog" aria-controls="production-dialog" hidden></button>
+        <button class="replay" id="menu-confirm-review" type="button" hidden><span>行動できる</span><wbr><span>部隊へ</span></button>
+        <button class="replay" id="menu-confirm-production" type="button" aria-haspopup="dialog" aria-controls="production-dialog" hidden>
+          <span>生産を確認</span>
+          <small id="menu-confirm-production-count"></small>
+        </button>
       </div>
       <div class="menu-confirm-buttons">
         <button class="replay" id="menu-confirm-cancel" type="button" autofocus>キャンセル</button>

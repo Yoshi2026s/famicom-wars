@@ -920,6 +920,8 @@ html.move-staged .orders-actions, html.move-staged .detail-open { visibility: hi
 }
 .menu-confirm-review { display: flex; gap: 8px; }
 .menu-confirm-review button:not([hidden]) { flex: 1; min-width: 0; min-height: 48px; margin: 10px 0 0; padding-inline: 6px; }
+.menu-confirm-review span { white-space: nowrap; }
+.menu-confirm-review small { display: block; font-size: 12px; }
 .menu-confirm-buttons { display: flex; gap: 16px; margin-top: 14px; }
 .menu-confirm-buttons button { flex: 1; margin: 0; min-height: 52px; padding-inline: 6px; justify-content: center; text-align: center; }
 .menu-confirm-buttons .danger { background: #b5452f; border-color: #7d2a1b; color: #fff; }

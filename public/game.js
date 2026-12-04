@@ -145,6 +145,7 @@ const menuConfirmRecovery = document.getElementById('menu-confirm-recovery');
 const menuConfirmOk = document.getElementById('menu-confirm-ok');
 const menuConfirmReview = document.getElementById('menu-confirm-review');
 const menuConfirmProduction = document.getElementById('menu-confirm-production');
+const menuConfirmProductionCount = document.getElementById('menu-confirm-production-count');
 const moveConfirmRoute = document.getElementById('move-confirm-route');
 const moveConfirmCost = document.getElementById('move-confirm-cost');
 const moveConfirmOverview = document.getElementById('move-confirm-overview');
@@ -2799,7 +2800,7 @@ function confirmMenu(opener, title, text, label, action, danger = true, {reviewA
   menuConfirmOk.classList.toggle('danger', danger);
   menuConfirmReview.hidden = !reviewAvailable;
   menuConfirmProduction.hidden = !productionReady || !canOpenProductionDialog;
-  menuConfirmProduction.textContent = productionReady ? `生産を確認（${productionReady}施設）` : '';
+  menuConfirmProductionCount.textContent = productionReady ? `${productionReady}施設` : '';
   menuConfirmAction = action;
   // Touching a button in Safari may leave focus on its dialog. Give Escape a precise return target.
   opener.focus({preventScroll: true});
