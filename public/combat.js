@@ -483,7 +483,7 @@ const combatScreen = (() => {
       finaleTitle.textContent = title;
       finale.hidden = false;
       music.setScene(verdict);
-    } else if (autoReturn) {
+    } else if (autoReturn && attack.attacker === 'enemy') {
       scene.timer = portraitMode.schedule(close, 2600);
     }
   }

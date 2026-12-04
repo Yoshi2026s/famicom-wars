@@ -265,11 +265,15 @@ function detailRows(list, rows) {
 }
 
 function renderTileDetails() {
-  const cell = inspectedCell;
+  let cell = inspectedCell;
   let container = mapTileInfo;
   if (actionDialog.open) container = actionTileInfo;
   else if (productionDialog.open && productionOrigin?.cell) container = productionTileInfo;
-  else if (!moveConfirm.hidden) container = moveTileInfo;
+  else if (!moveConfirm.hidden && game.stagedMove) {
+    container = moveTileInfo;
+    const {x, y} = game.stagedMove.unit;
+    cell = cellAt(x, y);
+  }
   else if (!unitDetail.hidden && cell && detailUnit?.x === cell.x && detailUnit.y === cell.y) container = unitTileInfo;
   mapTileInfo.hidden = !cell || container !== mapTileInfo;
   tileDetails.hidden = !cell;
@@ -480,7 +484,7 @@ function nextFriendlyUnit(ready = actionableUnits()) {
   const units = game.friendlyUnits;
   const current = units.indexOf(game.activeUnit);
   const other = units.slice(current + 1).concat(units.slice(0, current)).find(unit => ready.includes(unit));
-  return other ?? (!game.selected && ready.includes(game.activeUnit) ? game.activeUnit : null);
+  return other ?? (ready.includes(game.activeUnit) ? game.activeUnit : null);
 }
 
 function friendlyAction(unit, order = game.availableOrder(unit)) {
@@ -741,7 +745,9 @@ function buildFactories() {
 function renderEconomy() {
   for (const side of Object.keys(game.funds)) {
     document.getElementById(`${side}-funds`).textContent = currency.format(game.funds[side]);
-    document.getElementById(`${side}-income`).textContent = currency.format(game.incomeFor(side));
+    const income = document.getElementById(`${side}-income`);
+    setHidden(income.parentElement, Boolean(game.result));
+    income.textContent = currency.format(game.incomeFor(side));
   }
   for (const {city, label} of cityEntries) {
     const owner = ownerNames[city.owner];
@@ -796,7 +802,9 @@ function renderTransport(carriers) {
   setHidden(transportControls, !show);
   if (!show) return;
   const canUnload = game.canUnload(unit);
-  const noLanding = cargo.length && !canUnload && !unit.attacked && unit.readyTurn <= game.turn;
+  const carrierStatus = !cargo.length || canUnload ? '非武装'
+    : unit.attacked ? 'このターンは行動済み'
+    : unit.readyTurn > game.turn ? '次のターンから行動可能' : '着地点がありません';
   setHidden(transportBoard, !carriers.length || choosingCarrier);
   setHidden(transportMove, !cargo.length || !game.canMove || (game.selected && !order));
   setHidden(transportUnload, !cargo.length || Boolean(order));
@@ -806,7 +814,7 @@ function renderTransport(carriers) {
   const label = order ? (order.passenger
     ? `${order.passenger.name}を降ろす「降」のマスを選択`
     : '降ろす部隊を選択') : isCarrier
-    ? `${unit.name} · ${transportManifest(unit, cargo)} · ${noLanding ? '着地点がありません' : '非武装'}`
+    ? `${unit.name} · ${transportManifest(unit, cargo)} · ${carrierStatus}`
     : choosingCarrier ? '「乗」の印がある輸送部隊を選択' : unit.name;
   if (transportStatus.textContent !== label) transportStatus.textContent = label;
   if (order?.choosePassenger) {
@@ -1482,12 +1490,15 @@ board.addEventListener('click', (event) => {
   const cell = boardCell(event.target);
   if (!cell || inputBlocked(true)) return;
   const {x, y, factory} = cell;
-  inspectedCell = cell;
   if (game.stagedMove) {
     const enemy = game.enemyAt(x, y);
-    if (!(enemy && game.canUnitAttack(game.activeUnit, enemy) && previewAction(cell, event))) render();
+    if (enemy && game.canUnitAttack(game.activeUnit, enemy)) {
+      inspectedCell = cell;
+      previewAction(cell, event);
+    }
     return;
   }
+  inspectedCell = cell;
   const friendly = game.friendlyAt(x, y);
   if (unloadingOrder) {
     const {carrier, passenger} = unloadingOrder;
@@ -1530,10 +1541,6 @@ board.addEventListener('click', (event) => {
 board.addEventListener('keydown', (event) => {
   const cell = boardCell(event.target);
   if (!cell || portraitMode.blocked) return;
-  if (event.repeat && (event.key === 'Enter' || event.key === ' ')) {
-    event.preventDefault();
-    return;
-  }
   const offsets = {ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowDown: [0, 1]};
   if (!Object.hasOwn(offsets, event.key)) return;
   event.preventDefault();
@@ -1599,6 +1606,12 @@ function repeatedTap(event, opener) {
 // A quick second tap on the same spot lands on whatever the first tap revealed there (a dialog's
 // close button, the menu, a sound toggle, a map tile). Swallow it everywhere, before any handler.
 let lastTap = null;
+// A held activation key must not trigger a second button after a dialog or panel takes focus.
+document.addEventListener('keydown', event => {
+  if (event.repeat && (event.key === 'Enter' || event.key === ' ') && event.target instanceof HTMLButtonElement) {
+    event.preventDefault();
+  }
+}, true);
 document.addEventListener('click', event => {
   if (event.detail === 0) return;
   if (repeatedTap(event, lastTap)) {
@@ -2071,7 +2084,9 @@ endTurn.addEventListener('click', (event) => {
   const funded = repairs.filter(entry => entry.amount > 0);
   const hp = funded.reduce((total, entry) => total + entry.amount, 0);
   const cost = funded.reduce((total, entry) => total + entry.cost, 0);
-  const recovery = funded.length ? `次のターンの回復見込み　${funded.length}部隊・合計 +${hp} HP（費用 ${currency.format(cost)}）`
+  const unfunded = repairs.length - funded.length;
+  const shortage = unfunded ? `。ほか${unfunded}部隊は資金不足で回復できません。` : '';
+  const recovery = funded.length ? `次のターンの回復見込み　${funded.length}部隊・合計 +${hp} HP（費用 ${currency.format(cost)}）${shortage}`
     : repairs.length ? '次のターンの回復見込み　資金不足' : '';
   combatAudio.cue('open');
   confirmMenu(endTurn, 'ターンを終了しますか？', note, 'ターン終了', finishTurn, false, {reviewAvailable: ready > 0, productionReady, recovery});
@@ -2113,9 +2128,6 @@ function setFastEnemyTurn(enabled) {
 enemyFastButton.addEventListener('click', () => {
   if (portraitMode.blocked || combatScreen.active || !waitingForEnemy() || enemyPreview.hidden) return;
   setFastEnemyTurn(!fastEnemyTurn);
-});
-enemyFastButton.addEventListener('keydown', event => {
-  if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
 });
 
 function showEnemyChoice(stage, selected, detail) {
@@ -2336,9 +2348,6 @@ function restoreBoardFocus(restoreFocus = true) {
   control.focus({preventScroll: !game.capturedBy});
 }
 
-endTurn.addEventListener('keydown', (event) => {
-  if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
-});
 function showOverview(event) {
   if (portraitMode.blocked || waitingForEnemy() || movingFriendly || combatScreen.active || fieldOverview.open) return;
   drawOverview();
@@ -2375,10 +2384,15 @@ overviewGrid.addEventListener('click', event => {
     jumpToFieldLocation(overviewCursor ?? overviewUnit() ?? game.activeUnit);
     return;
   }
+  if (event.target.classList.contains('overview-cell')) {
+    const index = Array.prototype.indexOf.call(overviewGrid.children, event.target);
+    jumpToFieldLocation({x: index % game.width, y: Math.floor(index / game.width)});
+    return;
+  }
   const rect = overviewGrid.getBoundingClientRect();
-  const x = Math.max(0, Math.min(game.width - 1, Math.floor((event.clientX - rect.left) / rect.width * game.width)));
-  const y = Math.max(0, Math.min(game.height - 1, Math.floor((event.clientY - rect.top) / rect.height * game.height)));
-  jumpToFieldLocation({x, y});
+  const x = Math.floor((event.clientX - rect.left - overviewGrid.clientLeft) / overviewGrid.clientWidth * game.width);
+  const y = Math.floor((event.clientY - rect.top - overviewGrid.clientTop) / overviewGrid.clientHeight * game.height);
+  jumpToFieldLocation({x: Math.max(0, Math.min(game.width - 1, x)), y: Math.max(0, Math.min(game.height - 1, y))});
 });
 function islandCity(edge) {
   return game.sites.find(site => site.island && site.kind === 'city' && (site.x < game.width / 2) === (edge === 'west'));
@@ -2428,6 +2442,7 @@ productionLaunch.addEventListener('click', event => {
 
 function openProduction(event, cell) {
   if (!canOpenProductionDialog || inputBlocked() || productionDialog.open) return false;
+  if (event.currentTarget === productionLaunch) productionLaunch.focus({preventScroll: true});
   if (unloadingOrder || (boardingDismissedFor !== game.activeUnit && availableCarriers().length)) {
     resetTransportSelection();
     render();
@@ -2762,33 +2777,61 @@ function savedMatchExists(scenario = currentScenario) {
     return false;
   }
 }
+function resumableMatch() {
+  const other = currentScenario === 'coastal' ? 'legacy' : 'coastal';
+  for (const scenario of [currentScenario, other]) {
+    const {save, restored} = openScenario(scenario);
+    if (restored && !restored.result) return {scenario, save, match: restored};
+  }
+  return null;
+}
+
+function renderTitleResume(candidate) {
+  titleResume.disabled = !candidate;
+  titleResume.classList.toggle('primary', Boolean(candidate));
+  titleNew.classList.toggle('primary', !candidate);
+  const match = candidate?.match;
+  titleResumeDetail.textContent = match
+    ? `${match.name}${!match.scenario?.map ? '（以前の固定マップ）' : ''}・ターン${match.turn}・CPU ${levelNames[match.difficulty] ?? 'ふつう'}`
+    : '中断した対戦はありません';
+}
+
 function showTitle() {
   resetTransportSelection();
   fieldSpeech.clear();
   inspectedCell = null;
   renderTileDetails();
   for (const dialog of [gameMenu, menuConfirm, guide, newMatchDialog]) if (dialog.open) dialog.close();
-  const resumable = savedMatchExists() && crossingSave.status !== 'unreadable' && !game.result;
-  titleResume.disabled = !resumable;
-  titleResume.classList.toggle('primary', resumable);
-  titleNew.classList.toggle('primary', !resumable);
-  const fixedMap = !game.scenario?.map;
-  titleResumeDetail.textContent = resumable
-    ? `${game.name}${fixedMap ? '（以前の固定マップ）' : ''}・ターン${game.turn}・CPU ${levelNames[game.difficulty] ?? 'ふつう'}`
-    : '中断した対戦はありません';
+  const candidate = resumableMatch();
+  renderTitleResume(candidate);
   titleScreen.showModal();
   music.setScene('title');
-  (resumable ? titleResume : titleNew).focus({preventScroll: true});
+  (candidate ? titleResume : titleNew).focus({preventScroll: true});
 }
+window.addEventListener('storage', event => {
+  if (!titleScreen.open || ![null, coastalSaveKey, crossingSaveKey].includes(event.key)) return;
+  const hadFocus = document.activeElement === titleResume;
+  const candidate = resumableMatch();
+  renderTitleResume(candidate);
+  if (!candidate && hadFocus) titleNew.focus({preventScroll: true});
+});
 titleScreen.addEventListener('close', () => music.setScene(game.result ?? 'map'));
 titleScreen.addEventListener('cancel', event => event.preventDefault());
 titleResume.addEventListener('click', () => {
-  if (titleResume.disabled) return;
+  if (!titleScreen.open) return;
+  const candidate = resumableMatch();
+  if (!candidate) {
+    renderTitleResume(null);
+    titleNew.focus({preventScroll: true});
+    return;
+  }
+  ({scenario: currentScenario, save: crossingSave, match: game} = candidate);
+  try { window.localStorage.setItem(scenarioPreference, currentScenario); } catch { /* not stored */ }
   combatAudio.cue('start');
+  showMap();
   titleScreen.close();
-  restoreBoardFocus();
+  friendlyTile().focus({preventScroll: true});
   sayOnMap('resume');
-  if (game.enemyTurn && !game.result) runEnemyTurn(false);
 });
 titleNew.addEventListener('click', () => openNewMatch());
 document.getElementById('title-help').addEventListener('click', () => {
@@ -2832,8 +2875,7 @@ function confirmMenu(opener, title, text, label, action, danger = true, {reviewA
 document.getElementById('menu-confirm-cancel').addEventListener('click', () => menuConfirm.close());
 menuConfirmReview.addEventListener('click', () => {
   if (!menuConfirm.open || menuConfirmReview.hidden || inputBlocked()) return;
-  const ready = actionableUnits();
-  const unit = nextFriendlyUnit(ready) ?? (ready.includes(game.activeUnit) ? game.activeUnit : null);
+  const unit = nextFriendlyUnit();
   if (!unit) return;
   menuConfirmAction = null;
   menuConfirm.close();
