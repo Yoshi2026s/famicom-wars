@@ -511,7 +511,7 @@ const combatScreen = (() => {
     if (scene && dialog.dataset.phase === 'result') portraitMode.cancel(scene.timer);
   }
   advance.addEventListener('focus', keepResultOpen);
-  for (const event of ['wheel', 'touchmove']) {
+  for (const event of ['wheel', 'touchmove', 'scroll']) {
     dialog.addEventListener(event, keepResultOpen, {passive: true});
   }
   advance.addEventListener('click', (event) => {

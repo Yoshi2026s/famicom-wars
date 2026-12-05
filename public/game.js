@@ -211,8 +211,8 @@ let playerScrollTop = null;
 let fastEnemyTurn = false;
 let overviewCursor = null;
 
-function clearMapDetails() {
-  resetTransportSelection();
+function clearMapDetails({keepTransport = false} = {}) {
+  if (!keepTransport) resetTransportSelection();
   detailUnit = null;
   inspectedCell = null;
 }
@@ -1342,14 +1342,16 @@ function updateMapScrollNote() {
   mapScrollNote.hidden = mapSurround.scrollWidth <= mapSurround.clientWidth && mapSurround.scrollHeight <= mapSurround.clientHeight;
 }
 
-function closeFieldDialogs() {
-  for (const dialog of fieldDialogs) if (dialog.open) dialog.close();
+function closeFieldDialogs({keepOverview = false} = {}) {
+  for (const dialog of fieldDialogs) {
+    if (dialog.open && (!keepOverview || dialog !== fieldOverview)) dialog.close();
+  }
 }
 
 function setMobileFieldLayout() {
   const enabled = compactControls.matches && canOpenProductionDialog;
   if (portraitMode.blocked || mobileField === enabled) return false;
-  closeFieldDialogs();
+  closeFieldDialogs({keepOverview: true});
   mobileField = enabled;
   main.toggleAttribute('data-mobile-field', enabled);
   document.documentElement.classList.toggle('mobile-field', enabled);
@@ -1491,6 +1493,7 @@ function updateOverviewWindow() {
 
 function jumpToFieldLocation({x, y}) {
   if (!fieldOverview.open || portraitMode.blocked) return;
+  overviewJumped = true;
   fieldOverview.close();
   const tile = cells[y * game.width + x].button;
   if (!actionDialog.open) tile.focus({preventScroll: true});
@@ -1830,6 +1833,12 @@ function animateFriendlyMove(unit, from, path, onComplete) {
   advance(0, from);
 }
 
+function showActionDialog() {
+  actionDialog.showModal();
+  renderTileDetails();
+  actionDialog.querySelector('.action-body').scrollTop = 0;
+}
+
 function previewCaptureHere(cell, opener) {
   const unit = game.activeUnit;
   if (!game.canCaptureHere || unit.x !== cell.x || unit.y !== cell.y) return false;
@@ -1843,8 +1852,7 @@ function previewCaptureHere(cell, opener) {
   highlightFriendlyRoute([]);
   cell.button.classList.add('action-pending');
   combatAudio.cue('open');
-  actionDialog.showModal();
-  renderTileDetails();
+  showActionDialog();
   return true;
 }
 
@@ -1866,8 +1874,7 @@ function previewTransport(kind, cell, opener, passenger, carrier) {
   actionDialog.setAttribute('data-transport', '');
   cell.button.classList.add('action-pending');
   combatAudio.cue('open');
-  actionDialog.showModal();
-  renderTileDetails();
+  showActionDialog();
 }
 
 function commitTransport({transport, passenger, carrier, cell}) {
@@ -1925,8 +1932,7 @@ function previewAction(cell, opener) {
   pendingAction = {cell, unit, enemy: strikes.length ? enemy : null, opener};
   cell.button.classList.add('action-pending');
   combatAudio.cue('open');
-  actionDialog.showModal();
-  renderTileDetails();
+  showActionDialog();
   return true;
 }
 
@@ -2089,6 +2095,7 @@ function closeTileDetails() {
   render();
   setBoardTabStop(button);
   button.focus({preventScroll: true});
+  revealTile(button);
 }
 document.getElementById('tile-details-close').addEventListener('click', closeTileDetails);
 document.addEventListener('keydown', (event) => {
@@ -2111,7 +2118,7 @@ actionDialog.addEventListener('close', () => {
   }
   const {button} = pendingAction.cell;
   if (pendingAction.transport === 'board') highlightFriendlyRoute([]);
-  clearMapDetails();
+  clearMapDetails({keepTransport: Boolean(pendingAction.transport)});
   pendingAction = undefined;
   button.classList.remove('action-pending');
   render();
@@ -2394,15 +2401,30 @@ function restoreBoardFocus(restoreFocus = true) {
   control.focus({preventScroll: !game.capturedBy});
 }
 
+const desktopOverview = document.getElementById('desktop-overview');
+const mobileOverview = fieldButtons[fieldDialogs.indexOf(fieldOverview)];
+let overviewOpener;
+let overviewJumped;
 function showOverview(event) {
   if (portraitMode.blocked || waitingForEnemy() || movingFriendly || combatScreen.active || fieldOverview.open) return;
   drawOverview();
-  event?.currentTarget.focus({preventScroll: true});
+  overviewJumped = false;
+  overviewOpener = event.currentTarget;
+  overviewOpener.focus({preventScroll: true});
   fieldOverview.showModal();
   updateOverviewWindow();
 }
 
-document.getElementById('desktop-overview').addEventListener('click', showOverview);
+fieldOverview.addEventListener('close', () => {
+  if (fieldOverview.open) return;
+  const previous = overviewOpener;
+  overviewOpener = undefined;
+  const current = mobileField ? mobileOverview : desktopOverview;
+  if (!overviewJumped && previous !== current && (previous === mobileOverview || previous === desktopOverview)) {
+    current.focus({preventScroll: true});
+  }
+});
+desktopOverview.addEventListener('click', showOverview);
 moveConfirmOverview.addEventListener('click', showOverview);
 document.getElementById('unit-detail-range').addEventListener('click', showOverview);
 document.getElementById('action-unit-range').addEventListener('click', showOverview);
@@ -2598,10 +2620,6 @@ document.getElementById('play-coastal').addEventListener('click', event => switc
 document.getElementById('play-legacy').addEventListener('click', event => switchScenario('legacy', event));
 replay.addEventListener('click', event => {
   if (portraitMode.blocked || combatScreen.active || game.enemyTurn || !game.result) return;
-  if (currentScenario === 'legacy') {
-    switchScenario('coastal', event);
-    return;
-  }
   openNewMatch(event);
 });
 function resizeGame() {
@@ -2611,7 +2629,7 @@ function resizeGame() {
     render();
     if (mobileField) {
       if (!enemyPositionInView) revealTile(friendlyTile(), true);
-    } else if (fieldTools.contains(focused) || fieldDialogs.some(dialog => dialog.contains(focused))) {
+    } else if (!fieldOverview.open && (fieldTools.contains(focused) || fieldDialogs.some(dialog => dialog.contains(focused)))) {
       document.getElementById('mission-title').focus({preventScroll: true});
     }
   }
@@ -2832,12 +2850,17 @@ for (const choice of newMatchChoices) {
     const level = choice.dataset.level;
     const candidate = BattleMap.newMatch('coastal', undefined, {difficulty: level});
     newMatchSave.discardUnreadable();
-    newMatchSave.write(candidate.crossingSnapshot());
-    if (newMatchSave.status === 'changed-elsewhere') {
-      newMatchError.textContent = '別のタブで進行が更新されました。新しく始める場合は、この確認を閉じて開き直してください。';
+    const saved = newMatchSave.write(candidate.crossingSnapshot());
+    const conflict = newMatchSave.status === 'changed-elsewhere';
+    if (!saved && (conflict || newMatchSave.hasSave)) {
+      newMatchError.textContent = conflict
+        ? '別のタブで進行が更新されました。新しく始める場合は、この確認を閉じて開き直してください。'
+        : '今の保存を更新できません。時間をおいてもう一度お試しください。';
       newMatchError.hidden = false;
-      for (const option of newMatchChoices) option.disabled = true;
-      document.getElementById('new-match-cancel').focus({preventScroll: true});
+      if (conflict) {
+        for (const option of newMatchChoices) option.disabled = true;
+        document.getElementById('new-match-cancel').focus({preventScroll: true});
+      }
       return;
     }
     currentScenario = 'coastal';
@@ -3024,8 +3047,8 @@ document.getElementById('menu-restart').addEventListener('click', event => confi
   '最初からやり直す',
   () => {
     const candidate = game.restarted();
-    crossingSave.write(candidate.crossingSnapshot());
-    if (crossingSave.status === 'changed-elsewhere') {
+    const saved = crossingSave.write(candidate.crossingSnapshot());
+    if (!saved && (crossingSave.hasSave || crossingSave.status === 'changed-elsewhere')) {
       renderSaveStatus();
       document.getElementById('menu-open').focus({preventScroll: true});
       return;

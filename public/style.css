@@ -263,6 +263,9 @@ dialog p { font-size: 13px; line-height: 1.65; margin-bottom: 16px; }
 dialog .end { justify-content: center; }
 .production-dialog, .action-dialog { width: min(420px, 100% - 24px); margin: auto auto max(12px, env(safe-area-inset-bottom)); padding: 14px; }
 .action-dialog::backdrop { background: #15233755; }
+.action-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+.action-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.action-dialog .order-dialog-buttons { flex-shrink: 0; }
 .action-dialog h2 { font-size: 18px; }
 .action-dialog p { margin: 4px 0; }
 #action-summary { font-size: 15px; font-weight: bold; }
