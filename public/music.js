@@ -132,6 +132,13 @@ const music = (() => {
     });
   }
   document.addEventListener('visibilitychange', updatePlayback);
+  window.addEventListener('online', () => {
+    if (!unavailable) return;
+    unavailable = false;
+    loadedTrack = undefined;
+    updateButtons();
+    updatePlayback();
+  });
   window.addEventListener('storage', (event) => {
     if (event.key !== setting && event.key !== null) return;
     enabled = event.newValue !== 'off';

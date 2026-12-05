@@ -7,6 +7,7 @@ function createCrossingSave(getStorage, key = crossingSaveKey) {
 
   return {
     get status() { return status; },
+    get hasSave() { return knownSave != null; },
     load(restore) {
       try {
         knownSave = getStorage().getItem(key);

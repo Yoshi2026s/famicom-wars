@@ -164,3 +164,27 @@ test('回復見込みは次の収入と共通の予算を使い、資金不足�
   assert.deepEqual(game.facilityHealing.filter(entry => entry.side === 'friendly').map(({amount, cost}) => [amount, cost]),
     [[1, 800]]);
 });
+
+test('仮移動で占領できる旧マップの都市は回復見込みに含み、未完了の占領では含まない', () => {
+  const legacy = new BattleMap('legacy');
+  const infantry = legacy.friendlyUnits.find(unit => unit.type.id === 'infantry');
+  Object.assign(infantry, {x: 3, y: 1, hp: 6});
+  legacy.choose(3, 1);
+  const before = legacy.crossingSnapshot();
+  assert.ok(legacy.stageMove(4, 1));
+  const projected = legacy.friendlyRecoveryPreview();
+  assert.deepEqual(projected.map(({amount, cost}) => [amount, cost]), [[2, 200]]);
+  assert.deepEqual(legacy.crossingSnapshot(), before);
+  legacy.confirmMove();
+  assert.deepEqual(legacy.friendlyRecoveryPreview(), projected);
+
+  const coastal = repairFixture([['infantry', 4, 9, 6]]);
+  const city = coastal.facilityAt(4, 8);
+  city.owner = 'neutral';
+  coastal.choose(4, 9);
+  assert.ok(coastal.stageMove(4, 8));
+  assert.deepEqual(coastal.friendlyRecoveryPreview(), []);
+  coastal.confirmMove();
+  assert.equal(city.owner, 'neutral');
+  assert.equal(coastal.captureProgress(city).points, 4);
+});

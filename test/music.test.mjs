@@ -43,6 +43,7 @@ function audioPage(savedPreference, media = {}) {
     unlock() { events.get('click')({isTrusted: true, target: {closest: () => null}}); },
     toggle() { events.get('button:click')(); },
     setHidden(hidden) { document.hidden = hidden; events.get('visibilitychange')(); },
+    reconnect() { events.get('online')(); },
     track() { return player.src?.match(/\/bgm-([\w-]+)\.mp3/)[1]; },
   };
 }
@@ -167,4 +168,27 @@ test('ファンファーレの間だけBGMの音量を下げる', () => {
   const before = page.player.volume;
   page.music.duck(500);
   assert.ok(page.player.volume < before);
+});
+
+test('通信が戻ると現在のBGMを再試行し、非表示中は再生を待つ', async () => {
+  let connected = false;
+  const page = audioPage(undefined, {
+    fetch: async () => ({ok: false}),
+    async play(player) {
+      if (!connected) throw Object.assign(new Error(), {name: 'NotSupportedError'});
+      player.paused = false;
+    },
+  });
+  page.unlock();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(page.button.disabled, true);
+
+  page.setHidden(true);
+  connected = true;
+  page.reconnect();
+  assert.equal(page.button.disabled, false);
+  assert.equal(page.player.paused, true);
+  page.setHidden(false);
+  assert.equal(page.track(), 'map');
+  assert.equal(page.player.paused, false);
 });

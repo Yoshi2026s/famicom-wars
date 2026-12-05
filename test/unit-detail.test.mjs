@@ -57,6 +57,19 @@ function orderFixture(friendlyUnits, enemyUnits) {
   return game;
 }
 
+test('次の攻撃範囲は狙えない敵のマスを除き、空きマスと狙える敵を残す', () => {
+  const game = orderFixture([
+    savedUnit('fighter', 4, 9), savedUnit('battleship', 4, 2),
+  ], [savedUnit('tank', 5, 9), savedUnit('helicopter', 4, 10), savedUnit('submarine', 6, 2)]);
+  const [fighter, battleship] = game.friendlyUnits;
+  const flight = game.unitReach(fighter).attack;
+  assert.equal(flight.has('5,9'), false);
+  assert.equal(flight.has('4,10'), true);
+  assert.equal(flight.has('3,9'), true);
+  assert.equal(game.unitReach(battleship).attack.has('6,2'), false);
+  assert.equal(game.unitReach(battleship).attack.has('7,2'), true);
+});
+
 test('行動できる部隊の判定は足止め・生産直後の部隊を除き、移動範囲の選択に依存しない', () => {
   const game = orderFixture([
     savedUnit('apc', 4, 8), savedUnit('infantry', 11, 9), savedUnit('scout', 12, 10, {readyTurn: 2}),

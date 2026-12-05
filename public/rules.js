@@ -180,6 +180,11 @@ function inRange(unit, from, to) {
   return distance >= unit.minRange && distance <= unit.maxRange;
 }
 
+function canTarget(attacker, defender) {
+  return (!attacker.targets || attacker.targets.includes(defender.domain ?? land))
+    && (!defender.submerged || Boolean(attacker.antisub));
+}
+
 function deploy(type, x, y, hp, number = 1, readyTurn = 1) {
   const name = number === 1 ? type.name : `${type.name} ${number}`;
   return {type, name, x, y, hp, readyTurn, moved: false, attacked: false};
@@ -567,8 +572,7 @@ class BattleMap {
     this.#clearStaleCaptures();
     const site = this.facilityAt(unit.x, unit.y);
     if (!deployed(unit) || !this.canCaptureSite(unit.type, site, side)) return null;
-    const current = site.capture?.side === side && site.capture.unit === unit.name ? site.capture.points : capturePoints;
-    const points = Math.max(0, current - unit.hp);
+    const points = this.#remainingCapture(unit, site, side);
     if (points > 0) {
       site.capture = {side, unit: unit.name, points};
       return {site, points, completed: false};
@@ -577,6 +581,12 @@ class BattleMap {
     if (site.kind === 'headquarters') this.capturedBy = side;
     else site.owner = side;
     return {site, points: 0, completed: true};
+  }
+
+  #remainingCapture(unit, site, side) {
+    const progress = this.captureProgress(site);
+    const current = progress?.side === side && progress.unit === unit.name ? progress.points : capturePoints;
+    return Math.max(0, current - unit.hp);
   }
 
   get canCaptureHere() {
@@ -753,8 +763,7 @@ class BattleMap {
 
   #canStrike(unit, target, position = unit, moved = unit.moved, counter = false) {
     const {type} = unit;
-    if (type.targets && !type.targets.includes(target.type.domain)) return false;
-    if (target.type.submerged && !type.antisub) return false;
+    if (!canTarget(type, target.type)) return false;
     if (type.stationary && (counter || moved)) return false;
     return inRange(type, position, target);
   }
@@ -950,15 +959,27 @@ class BattleMap {
 
   friendlyRecoveryPreview() {
     if (this.result || this.enemyTurn) return [];
-    return [...this.#recoveryPlan('friendly', this.funds.friendly + this.incomeFor('friendly'))];
+    let captured = null;
+    if (this.#staged) {
+      const {unit} = this.#staged;
+      if (!this.scenario && canCapture(unit.type) && this.headquartersAt(unit.x, unit.y) === 'enemy') return [];
+      const site = this.facilityAt(unit.x, unit.y);
+      if (this.canCaptureSite(unit.type, site) && (!this.scenario || this.#remainingCapture(unit, site, 'friendly') === 0)) {
+        if (site.kind === 'headquarters') return [];
+        captured = site;
+      }
+    }
+    const nextFunds = this.funds.friendly + this.incomeFor('friendly') + (captured ? this.facilityIncome(captured) : 0);
+    return [...this.#recoveryPlan('friendly', nextFunds, captured)];
   }
 
-  *#recoveryPlan(side, funds) {
+  *#recoveryPlan(side, funds, captured = null) {
     const units = side === 'friendly' ? this.friendlyUnits : this.enemyUnits;
     for (const unit of units) {
       if (!deployed(unit) || unit.hp >= this.maxHP) continue;
       const facility = this.facilityAt(unit.x, unit.y);
-      if (!this.#canRecover(unit, side, facility)) continue;
+      const projected = facility === captured ? {...facility, owner: side} : facility;
+      if (!this.#canRecover(unit, side, projected)) continue;
       // Use the same roster order and shared budget for the preview and actual repairs.
       const amount = this.#affordableRecovery(unit, side, funds, facility);
       const cost = amount * repairCostPerHP(unit.type, facility);
@@ -1737,8 +1758,7 @@ BattleMap.prototype.random = () => Math.random();
 // Damage one full-strength hit would deal (the same formula as a real strike), or null when
 // the attacker cannot target that kind of unit at all.
 BattleMap.prototype.damageEstimate = function (attackerType, defenderType, {hp = 10, cover = 0} = {}) {
-  if (attackerType.targets && !attackerType.targets.includes(defenderType.domain ?? land)) return null;
-  if (defenderType.submerged && !attackerType.antisub) return null;
+  if (!canTarget(attackerType, defenderType)) return null;
   const shield = defenderType.domain && defenderType.domain !== land ? 0 : cover;
   if (this.scenario) {
     return rollDamage(expectedHit(attackerType, defenderType, shield, hp / this.maxHP).expected, null);
@@ -1791,6 +1811,9 @@ BattleMap.prototype.unitReach = function (unit) {
         attack.add(`${x},${y}`);
       }
     }
+  }
+  for (const foe of foes) {
+    if (!canTarget(type, foe.type)) attack.delete(`${foe.x},${foe.y}`);
   }
   return {move, attack};
 };
