@@ -298,6 +298,35 @@ test('CPUは敵が艦砲の届かない内陸にいる場合、港だけ空い�
   assert.equal(game.planEnemyProduction(), null);
 });
 
+test('CPUは相手が潜水艦だけで港が使えないとき、占領できる部隊を生産する', () => {
+  const base = new BattleMap('coastal');
+  const snapshot = base.crossingSnapshot();
+  const savedUnit = (type, {x, y}, readyTurn) => ({type, x, y, readyTurn, hp: 10, moved: false, attacked: false});
+  snapshot.friendlyUnits = [savedUnit('submarine', {x: 8, y: 2}, 1)];
+  snapshot.enemyUnits = sites(base, 'port', 'enemy').map(port => savedUnit('tank', port, 2));
+  const game = roundTrip(snapshot);
+  game.beginEnemyTurn();
+
+  const order = game.planEnemyProduction();
+  assert.equal(order?.type.id, 'infantry');
+  assert.ok(game.produceEnemyUnit(order));
+});
+
+test('CPUの潜水艦は対潜攻撃のできない戦艦や爆撃機を恐れず、戦艦に接近する', () => {
+  const game = new BattleMap('coastal');
+  const deployedUnit = (id, x, y) => ({
+    type: type(game, id), name: id, x, y, hp: 10, readyTurn: 1, moved: false, attacked: false,
+  });
+  const submarine = deployedUnit('submarine', 0, 2);
+  const battleship = deployedUnit('battleship', 4, 0);
+  game.enemyUnits = [submarine];
+  game.friendlyUnits = [battleship, deployedUnit('bomber', 3, 0)];
+
+  const {to} = game.planEnemyAction(submarine);
+  const distance = ({x, y}) => Math.abs(x - battleship.x) + Math.abs(y - battleship.y);
+  assert.ok(distance(to) < distance(submarine));
+});
+
 test('攻撃側の残りHPに比例して与えるダメージが減る', () => {
   const game = new BattleMap('coastal');
   const guns = unit(game, 'artillery');

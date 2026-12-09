@@ -399,7 +399,7 @@ function celebrateCapture(step, side) {
   const name = facilityNames[step.site.kind];
   if (side === 'friendly') sayOnMap('secured', {unit: game.activeUnit, position: step.site});
   combatAudio.cue(`capture-${side}`);
-  music.duck(1300);
+  if (combatAudio.enabled) music.duck(1300);
   celebrate(side === 'friendly' ? 'capture' : 'lost', side === 'friendly' ? `${name}占領！` : `${name}を奪われた`,
     side === 'friendly' ? captureBenefit[step.site.kind] ?? '生産・補給に使えます' : '取り返しましょう', 1700);
 }
@@ -1606,6 +1606,7 @@ board.addEventListener('keydown', (event) => {
   const next = cells[nextY * game.width + nextX].button;
   next.focus({preventScroll: true});
   revealTile(next);
+  if (!mobileField) next.scrollIntoView({block: 'nearest', inline: 'nearest'});
 });
 
 function buildBoard() {
@@ -2923,7 +2924,11 @@ function showTitle() {
   (candidate ? titleResume : titleNew).focus({preventScroll: true});
 }
 window.addEventListener('storage', event => {
-  if (!titleScreen.open || ![null, coastalSaveKey, crossingSaveKey].includes(event.key)) return;
+  if (!titleScreen.open) {
+    if (crossingSave.noticeChange(event)) renderSaveStatus();
+    return;
+  }
+  if (![null, coastalSaveKey, crossingSaveKey].includes(event.key)) return;
   const hadFocus = document.activeElement === titleResume;
   const candidate = resumableMatch();
   renderTitleResume(candidate);

@@ -1173,11 +1173,12 @@ class BattleMap {
           }
           continue;
         }
-        const reachable = foes.filter(foe => type.targets.includes(foe.type.domain)
-          && (!foe.type.submerged || type.antisub)
+        const reachable = foes.filter(foe => canTarget(type, foe.type)
           && (type.domain !== sea || coastDistance.get(foe) <= type.maxRange));
         const claims = type.id === 'patrol' ? offshore : [];
-        if (!reachable.length && !claims.length) continue;
+        // Keep a route to victory by capture even when the remaining foes cannot be attacked.
+        const captureFallback = !reachable.length && !claims.length && !spareCapturer && canCapture(type);
+        if (!reachable.length && !claims.length && !captureFallback) continue;
         const navalEscort = !escorts.length && ['destroyer', 'cruiser'].includes(type.id)
           && navalThreats.some(foe => reachable.includes(foe));
         const airCover = type.domain === air && !numbers(type.id) && airThreats.some(foe => reachable.includes(foe));
@@ -1210,7 +1211,8 @@ class BattleMap {
         if (navalEscort) score += 13;
         if (airCover) score += 5;
         score += islandOrder?.boost ?? 0;
-        const nearest = Math.min(...[...reachable, ...claims].map(goal => distanceBetween(factory, goal)));
+        const goals = captureFallback ? [this.headquarters.friendly] : [...reachable, ...claims];
+        const nearest = Math.min(...goals.map(goal => distanceBetween(factory, goal)));
         score -= nearest / (type.movement + type.maxRange);
         if (type.cost > this.funds.enemy) {
           if (units.length >= 8 && type.cost >= 6500 && type.cost <= savings) reserveScore = Math.max(reserveScore, score);
@@ -1479,7 +1481,7 @@ class BattleMap {
       approach = approach.previous;
     }
     const danger = (route, destroyed) => living.reduce((risk, target) => {
-      if (target === destroyed || !target.type.targets.includes(type.domain)) return risk;
+      if (target === destroyed || !canTarget(target.type, type)) return risk;
       const distance = distanceBetween(route, target);
       const cover = type.domain === land ? this.coverAt(route.x, route.y) : 0;
       if (inRange(target.type, target, route)) return risk + coveredHit(target.type.firepower, cover) * .33;

@@ -164,6 +164,27 @@ test('古いタブの対戦で、別のタブが保存した進行を上書き�
   assert.equal(openSave(area).game.funds.friendly, 500);
 });
 
+test('開いている対戦の保存が別タブで更新されると、次の操作より前に検出する', () => {
+  const storage = new Map();
+  const area = {getItem: key => storage.get(key) ?? null, setItem: storage.set.bind(storage)};
+  const game = new BattleMap();
+  const writer = openSave(area).save;
+  writer.write(game.crossingSnapshot());
+  const stale = openSave(area);
+  const changed = {key: crossingSaveKey, storageArea: area};
+  assert.equal(stale.save.noticeChange({...changed, newValue: '以前の通知'}), false);
+
+  game.endTurn();
+  writer.write(game.crossingSnapshot());
+  assert.equal(stale.save.noticeChange({key: 'other-scenario', storageArea: area}), false);
+  assert.equal(stale.save.noticeChange({...changed, storageArea: {}}), false);
+  assert.equal(stale.save.status, 'restored');
+  assert.equal(stale.save.noticeChange(changed), true);
+  assert.equal(stale.save.status, 'changed-elsewhere');
+  assert.equal(stale.save.write(stale.game.crossingSnapshot()), false);
+  assert.equal(openSave(area).game.turn, 2);
+});
+
 test('書き込み直後の確認で別タブの進行を見つけたら競合として扱う', () => {
   const game = new BattleMap();
   let stored = JSON.stringify({version: 1, state: game.crossingSnapshot()});
