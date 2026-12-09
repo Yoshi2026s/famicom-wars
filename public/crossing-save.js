@@ -31,6 +31,18 @@ function createCrossingSave(getStorage, key = crossingSaveKey) {
       status = 'unreadable';
       return null;
     },
+    noticeChange(event) {
+      if ((event.key !== key && event.key !== null) || status === 'changed-elsewhere') return false;
+      try {
+        const storage = getStorage();
+        // Read the current value in case a queued notification describes an older write.
+        if (event.storageArea !== storage || storage.getItem(key) === (knownSave ?? null)) return false;
+        status = 'changed-elsewhere';
+        return true;
+      } catch {
+        return false;
+      }
+    },
     // Lets a new match replace a save that could not be read.
     discardUnreadable() {
       if (status === 'unreadable') status = 'ready';

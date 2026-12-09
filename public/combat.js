@@ -366,7 +366,7 @@ const combatScreen = (() => {
     dialog.dataset.rare = rare;
     cutIn.hidden = false;
     if (rare !== 'critical') {
-      music.duck(900);
+      if (combatAudio.enabled) music.duck(900);
       combatAudio.play('accent-breakthrough', 0, {at: .09, gain: .68});
     }
     return true;
@@ -473,6 +473,7 @@ const combatScreen = (() => {
     report.hidden = false;
     status.textContent = result + notes.join('、') + '。';
     delete dialog.dataset.strike;
+    scene.resultShownAt = performance.now();
     dialog.dataset.phase = 'result';
     const winner = outcome.enemyHP === 0 ? 'player' : outcome.playerHP === 0 ? 'enemy' : '';
     if (winner) dialog.dataset.winner = winner; else delete dialog.dataset.winner;
@@ -516,12 +517,8 @@ const combatScreen = (() => {
   }
   advance.addEventListener('click', (event) => {
     if (!scene || portraitMode.blocked) return;
-    if (event.detail > 0) {
-      // Touch clicks can carry a timestamp from before the result appeared.
-      const now = performance.now();
-      if (scene.skipClickTime !== null && now - scene.skipClickTime < 320) return;
-      if (dialog.dataset.phase !== 'result') scene.skipClickTime = now;
-    }
+    // Ignore a pointer click carried over from the skip button at the moment the result appears.
+    if (event.detail > 0 && dialog.dataset.phase === 'result' && performance.now() - scene.resultShownAt < 320) return;
     advanceScene();
   });
   dialog.addEventListener('keydown', (event) => {
@@ -538,7 +535,7 @@ const combatScreen = (() => {
     get active() { return scene !== null; },
     open({map, attacker, friendly, enemy, enemyPosition, resolve, onReturn}) {
       if (scene) return;
-      scene = {map, onReturn, strikes: null, nextStrike: 0, timer: null, skipClickTime: null};
+      scene = {map, onReturn, strikes: null, nextStrike: 0, timer: null, resultShownAt: null};
       speech.hidden = true;
       report.hidden = true;
       clearCutIn();
